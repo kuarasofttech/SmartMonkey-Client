@@ -48,13 +48,15 @@ export function planSync(local, plane, base) {
   const byId = new Map(local.map(c => [String(c.id).toLowerCase(), c]));
   const seen = new Set();
   const waiting = new Set((plane.conflicts || []).map(k => k.toLowerCase()));
-  for (const k of plane.conflicts || []) { if (base[k]) plan.inStep[k] = base[k]; plan.conflicts.push(k); }
+  for (const k of plane.conflicts || []) { if (base[k]) plan.inStep[k] = { ...base[k], held: true }; plan.conflicts.push(k); }
   for (const p of plane.cases || []) {
     const key = p.id; const mine = byId.get(key.toLowerCase()); const b = base[key]; const rev = Number(p.rev) || 1;
     if (mine) seen.add(key.toLowerCase());
     if (!mine) { if (b) plan.retire.push(key); else plan.take.push(p); continue; }
     const ours = contentHash(mine);
     if (!b) { if (ours === contentHash(p)) plan.inStep[key] = { rev, hash: ours }; else plan.take.push(p); continue; }
+    // Plane held it as a conflict and a person has resolved it since: the resolution wins.
+    if (b.held) { if (ours === contentHash(p)) plan.inStep[key] = { rev, hash: ours }; else plan.take.push(p); continue; }
     const localChanged = ours !== b.hash; const planeChanged = rev !== b.rev;
     if (localChanged && planeChanged && ours === contentHash(p)) plan.inStep[key] = { rev, hash: ours };   // both moved to the same thing (e.g. a resolved conflict)
     else if (localChanged && planeChanged) { plan.push.push({ ...mine, id: key, rev: b.rev }); plan.conflicts.push(key); }
@@ -151,7 +153,7 @@ export async function syncKit(kitDir, creds, { dryRun = false, fetchImpl, trigge
       if (e.id !== e.key) renames.set(e.id, e.key);
       next[e.key] = { rev: e.rev, hash: contentHash(p) };
     }
-    for (const c of res.conflicts) { if (base[c.key]) next[c.key] = base[c.key]; if (!summary.conflicts.includes(c.key)) summary.conflicts.push(c.key); }
+    for (const c of res.conflicts) { if (base[c.key]) next[c.key] = { ...base[c.key], held: true }; if (!summary.conflicts.includes(c.key)) summary.conflicts.push(c.key); }
   }
   for (const key of plan.retire) {
     try { await api.retire(key); } catch (e) { summary.errors.push(`retire ${key}: ${e.message}`); if (base[key]) next[key] = base[key]; }

@@ -85,6 +85,13 @@ await check('both sides moved to the same content (a resolved conflict) is in st
   assert.deepEqual([plan.push, plan.conflicts, plan.inStep['T-TC-1']], [[], [], { rev: 4, hash: S.contentHash(mine) }]);
 });
 
+await check('a conflict Plane held and a person resolved: the resolution wins, even over our edit', () => {
+  const held = S.planSync([v1('T-TC-1', { title: 'mine' })], { cases: [], conflicts: ['T-TC-1'] }, { 'T-TC-1': { rev: 2, hash: 'old' } });
+  assert.deepEqual(held.inStep['T-TC-1'], { rev: 2, hash: 'old', held: true });
+  const after = S.planSync([v1('T-TC-1', { title: 'mine' })], { cases: [{ ...v1('T-TC-1', { title: 'theirs' }), rev: 4 }] }, held.inStep);
+  assert.deepEqual([after.take.map(p => p.title), after.push, after.conflicts], [['theirs'], [], []]);
+});
+
 await check('a missing setting says what to do', async () => {
   await assert.rejects(S.syncKit(mkdtempSync(join(tmpdir(), 'sm-')), { url: 'x' }), /linkId|workspace/);
 });
