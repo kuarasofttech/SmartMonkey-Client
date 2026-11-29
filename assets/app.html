@@ -279,17 +279,20 @@
   }
   /* ---- "Make your app easy to test" guide ---- */
   .linkish.inline { margin:0; font-size:inherit; }
-  .guide-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0 6px; }
-  .guide-bar-l { font-size:13px; font-weight:600; color:var(--slate); }
+  .guide-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:10px 0 0; }
+  .sub + .guide-bar { margin-top:18px; }
+  .guide-bar-l { flex:none; width:92px; font-size:13px; font-weight:600; color:var(--slate); }
   .guide-bar .pills { margin:0; }
-  .guide-list { list-style:none; margin:8px 0 0; padding:0; counter-reset:g; }
+  .guide-list { list-style:none; margin:14px 0 0; padding:0; counter-reset:g; }
   .g-item { counter-increment:g; padding:18px 0; border-top:1px solid var(--line-2); }
   .g-item:first-child { border-top:0; }
   .g-head { display:flex; align-items:baseline; gap:10px; }
   .g-head::before { content:counter(g); flex:none; font-family:var(--serif); font-weight:600; font-size:20px; line-height:1; color:var(--brand); }
   .g-head h3 { margin:0; font-size:16px; font-weight:700; letter-spacing:-.01em; }
   .g-body { padding-left:22px; max-width:880px; }
-  .g-why { margin:4px 0 0; color:var(--slate); max-width:70ch; }
+  .g-asks { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:6px 0 0; font-size:14px; font-style:italic; color:var(--ink); }
+  .g-asks-l { flex:none; padding:1px 8px; border-radius:5px; background:var(--brand-soft); color:var(--brand); font-size:11px; font-weight:700; font-style:normal; }
+  .g-why { margin:8px 0 0; color:var(--slate); max-width:70ch; }
   .g-why b { color:var(--ink); }
   .g-code-l { margin:12px 0 5px; font-size:12px; font-weight:600; color:var(--slate); }
   .g-code { margin:0; padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--raised); overflow-x:auto; font:12.5px/1.6 var(--mono); color:var(--ink); white-space:pre; }
@@ -389,10 +392,14 @@
 
     <section class="card hide panel" id="secGuide" aria-labelledby="guideTitle">
       <div class="panel-head"><h2 class="plain" id="guideTitle">Make your app easy to test</h2><button class="ghost" id="guideClose">Close</button></div>
-      <p class="sub">SmartMonkey drives your app like a person: it reads the screen and taps. Every step it can skip is time saved and one less place to fail. These six additions are the ones that help most. Add the ones you can, then build your blueprint: the build finds them and tells the tester how to use them.</p>
+      <p class="sub">When you build your blueprint, SmartMonkey asks how a tester gets into your app, gets back to a clean state, and reaches each screen. These nine additions are the best answers to those questions. Add the ones you can before you build: the build finds them, and every test uses them. Each one is switched on only in your dev build and on your dev backend.</p>
       <div class="guide-bar">
         <span class="guide-bar-l" id="stackLabel">Your app</span>
         <div class="pills" id="guideStacks" role="radiogroup" aria-labelledby="stackLabel"></div>
+      </div>
+      <div class="guide-bar">
+        <span class="guide-bar-l" id="backendLabel">Your backend</span>
+        <div class="pills" id="guideBackends" role="radiogroup" aria-labelledby="backendLabel"></div>
       </div>
       <ol class="guide-list" id="guideList"></ol>
       <p class="status guide-foot">Each card has a prompt for your own AI (Claude Code, Cursor, Codex, Gemini…). Paste it in your repo and review what it writes. SmartMonkey never changes your code.</p>
@@ -580,19 +587,254 @@ $('settingsBtn').onclick = () => { $('secConns').classList.add('hide'); $('secGu
 $('connsBtn').onclick = () => { $('settings').classList.add('hide'); $('secGuide').classList.add('hide'); $('secConns').classList.toggle('hide'); };
 $('connsClose').onclick = () => $('secConns').classList.add('hide');
 
-// ---- "Make your app easy to test": examples a developer can add BEFORE the first build.
-// Static: no AI, no repo read. The build's own interview + search then finds what they added.
+// ---- "Make your app easy to test": the things the blueprint build asks about, as things to
+// ADD before the first build. Each card names the blueprint question it answers. Static: no AI,
+// no repo read. The build's interview + search then finds what the developer added.
 const STACKS = [
-  { id: 'android', label: 'Android (Kotlin)' },
-  { id: 'ios', label: 'iOS (Swift)' },
-  { id: 'flutter', label: 'Flutter' },
-  { id: 'rn', label: 'React Native' },
+  { id: 'android', label: 'Android (Kotlin)', name: 'Android (Kotlin)' },
+  { id: 'ios', label: 'iOS (Swift)', name: 'iOS (Swift)' },
+  { id: 'flutter', label: 'Flutter', name: 'Flutter' },
+  { id: 'rn', label: 'React Native', name: 'React Native' },
 ];
-const BACKEND = 'Backend example (Node / Express), the same for every app';
-const DONT_TOUCH_PROD = ' Do not change how the production build behaves.';
+// Backend examples: session (the tester login's other half + the dev-only guard), reset, data.
+const BACKENDS = [
+  { id: 'node', label: 'Node (Express)',
+    session: String.raw`// Dev-only routes: never registered in production, and behind a key
+if (process.env.APP_ENV !== 'production') {
+  const dev = express.Router();
+  dev.use((req, res, next) =>
+    req.get('x-dev-key') === process.env.DEV_API_KEY ? next() : res.sendStatus(403));
+
+  dev.post('/session', async (req, res) => {
+    const user = await findUserByName(req.body.user);   // tester-orders, …
+    res.json({ token: await issueSession(user) });      // the same token a real sign-in returns
+  });
+
+  app.use('/dev', dev);
+}`,
+    reset: String.raw`// On the dev-only router from step 2
+dev.post('/reset', async (req, res) => {
+  await db.truncateAll();     // or drop and migrate
+  await seedBaseData();       // the test accounts and the starting point
+  res.json({ ok: true });
+});`,
+    data: String.raw`// On the dev-only router from step 2
+dev.post('/users', async (req, res) => {
+  const { preset = 'new' } = req.body;      // 'new' | 'has-orders' | 'premium'
+  const user = await createUser({ email: uniqueTestEmail() });
+  if (preset === 'has-orders') await createOrders(user, 3);
+  if (preset === 'premium') await grantPremium(user);
+  res.json({ user: user.name, id: user.id });   // then sign in with /dev/session
+});
+
+// Check what the screen doesn't show
+dev.get('/orders/:id', async (req, res) => res.json(await getOrder(req.params.id)));` },
+  { id: 'fastapi', label: 'Python (FastAPI)',
+    session: String.raw`def require_dev_key(x_dev_key: str = Header()):
+    if x_dev_key != os.environ["DEV_API_KEY"]:
+        raise HTTPException(403)
+
+dev = APIRouter(prefix="/dev", dependencies=[Depends(require_dev_key)])
+
+@dev.post("/session")
+def dev_session(body: SessionIn):
+    user = find_user_by_name(body.user)       # tester-orders, …
+    return {"token": issue_session(user)}     # the same token a real sign-in returns
+
+# After every dev route is defined. Never in production:
+if os.environ.get("APP_ENV") != "production":
+    app.include_router(dev)`,
+    reset: String.raw`# On the dev router from step 2
+@dev.post("/reset")
+def dev_reset(db: Session = Depends(get_db)):
+    truncate_all(db)          # or drop and migrate
+    seed_base_data(db)        # the test accounts and the starting point
+    return {"ok": True}`,
+    data: String.raw`# On the dev router from step 2
+@dev.post("/users")
+def dev_user(body: UserIn):                    # preset: "new" | "has-orders" | "premium"
+    user = create_user(email=unique_test_email())
+    if body.preset == "has-orders":
+        create_orders(user, 3)
+    if body.preset == "premium":
+        grant_premium(user)
+    return {"user": user.name, "id": user.id}  # then sign in with /dev/session
+
+@dev.get("/orders/{order_id}")                 # check what the screen doesn't show
+def dev_order(order_id: int):
+    return get_order(order_id)` },
+  { id: 'spring', label: 'Java (Spring Boot)',
+    session: String.raw`@RestController
+@Profile("!prod")                      // never loaded in production
+@RequestMapping("/dev")
+class DevController {
+
+    private void requireDevKey(String key) {
+        if (!key.equals(System.getenv("DEV_API_KEY")))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    @PostMapping("/session")
+    Map<String, String> session(@RequestHeader("x-dev-key") String key, @RequestBody SessionIn in) {
+        requireDevKey(key);
+        var user = users.findByName(in.user());            // tester-orders, …
+        return Map.of("token", auth.issueSession(user));    // the same token a real sign-in returns
+    }
+}`,
+    reset: String.raw`// In DevController from step 2
+@PostMapping("/reset")
+Map<String, Boolean> reset(@RequestHeader("x-dev-key") String key) {
+    requireDevKey(key);
+    db.truncateAll();       // or Flyway clean + migrate
+    seed.baseData();        // the test accounts and the starting point
+    return Map.of("ok", true);
+}`,
+    data: String.raw`// In DevController from step 2
+@PostMapping("/users")
+Map<String, Object> user(@RequestHeader("x-dev-key") String key, @RequestBody UserIn in) {
+    requireDevKey(key);                                  // preset: new | has-orders | premium
+    var user = users.create(uniqueTestEmail());
+    if ("has-orders".equals(in.preset())) orders.create(user, 3);
+    if ("premium".equals(in.preset())) billing.grantPremium(user);
+    return Map.of("user", user.getName(), "id", user.getId());
+}
+
+@GetMapping("/orders/{id}")                              // check what the screen doesn't show
+Order order(@RequestHeader("x-dev-key") String key, @PathVariable long id) {
+    requireDevKey(key);
+    return orders.get(id);
+}` },
+  { id: 'laravel', label: 'PHP (Laravel)',
+    session: String.raw`// routes/api.php. "dev.key" is a middleware that compares the
+// X-Dev-Key header with env('DEV_API_KEY')
+if (! app()->isProduction()) {
+    Route::middleware('dev.key')->prefix('dev')->group(function () {
+        Route::post('/session', function (Request $r) {
+            $user = User::where('name', $r->input('user'))->firstOrFail();   // tester-orders, …
+            return ['token' => $user->createToken('smartmonkey')->plainTextToken];
+        });
+    });
+}`,
+    reset: String.raw`// Inside the dev-only group from step 2
+Route::post('/reset', function () {
+    Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);   // accounts + starting point
+    return ['ok' => true];
+});`,
+    data: String.raw`// Inside the dev-only group from step 2
+Route::post('/users', function (Request $r) {            // preset: new | has-orders | premium
+    $user = User::factory()->create();
+    if ($r->input('preset') === 'has-orders') Order::factory()->count(3)->for($user)->create();
+    if ($r->input('preset') === 'premium') $user->update(['plan' => 'premium']);
+    return ['user' => $user->name, 'id' => $user->id];   // then sign in with /dev/session
+});
+
+Route::get('/orders/{order}', fn (Order $order) => $order);   // check what the screen doesn't show` },
+  { id: 'rails', label: 'Ruby (Rails)',
+    session: String.raw`# config/routes.rb: never in production
+unless Rails.env.production?
+  namespace :dev do
+    post "session", to: "tools#sign_in_as"
+  end
+end
+
+# app/controllers/dev/tools_controller.rb
+class Dev::ToolsController < ApplicationController
+  before_action { head :forbidden unless request.headers["X-Dev-Key"] == ENV["DEV_API_KEY"] }
+
+  def sign_in_as
+    user = User.find_by!(name: params[:user])        # tester-orders, …
+    render json: { token: issue_session(user) }      # the same token a real sign-in returns
+  end
+end`,
+    reset: String.raw`# Dev::ToolsController from step 2 (route: post "reset", to: "tools#reset")
+def reset
+  DatabaseCleaner.clean_with(:truncation)   # or: rails db:reset
+  Rails.application.load_seed               # the test accounts and the starting point
+  render json: { ok: true }
+end`,
+    data: String.raw`# Dev::ToolsController from step 2
+# routes: post "users", to: "tools#create_user"; get "orders/:id", to: "tools#order"
+def create_user                                    # preset: new | has-orders | premium
+  user = User.create!(email: unique_test_email)
+  3.times { user.orders.create! } if params[:preset] == "has-orders"
+  user.update!(plan: "premium") if params[:preset] == "premium"
+  render json: { user: user.name, id: user.id }    # then sign in with /dev/session
+end
+
+def order                                          # check what the screen doesn't show
+  render json: Order.find(params[:id])
+end` },
+  { id: 'go', label: 'Go',
+    session: String.raw`// Dev-only routes: never registered in production, and behind a key
+if os.Getenv("APP_ENV") != "production" {
+    dev := http.NewServeMux()
+    dev.HandleFunc("POST /dev/session", func(w http.ResponseWriter, r *http.Request) {
+        var in struct{ User string }
+        json.NewDecoder(r.Body).Decode(&in)
+        user := findUserByName(in.User)                         // tester-orders, …
+        json.NewEncoder(w).Encode(map[string]string{"token": issueSession(user)})
+    })
+    mux.Handle("/dev/", requireDevKey(dev))   // compares X-Dev-Key with DEV_API_KEY
+}`,
+    reset: String.raw`// On the dev mux from step 2
+dev.HandleFunc("POST /dev/reset", func(w http.ResponseWriter, r *http.Request) {
+    truncateAll(db)     // or drop and migrate
+    seedBaseData(db)    // the test accounts and the starting point
+    json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+})`,
+    data: String.raw`// On the dev mux from step 2
+dev.HandleFunc("POST /dev/users", func(w http.ResponseWriter, r *http.Request) {
+    var in struct{ Preset string }                 // "new" | "has-orders" | "premium"
+    json.NewDecoder(r.Body).Decode(&in)
+    user := createUser(uniqueTestEmail())
+    if in.Preset == "has-orders" { createOrders(user, 3) }
+    if in.Preset == "premium" { grantPremium(user) }
+    json.NewEncoder(w).Encode(map[string]any{"user": user.Name, "id": user.ID})
+})
+
+// Check what the screen doesn't show
+dev.HandleFunc("GET /dev/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+    json.NewEncoder(w).Encode(getOrder(r.PathValue("id")))
+})` },
+  { id: 'firebase', label: 'Firebase',
+    session: String.raw`// Cloud Function, deployed to the DEV Firebase project only
+export const devSession = onRequest(async (req, res) => {
+  if (process.env.GCLOUD_PROJECT !== 'myapp-dev') { res.sendStatus(404); return; }
+  if (req.get('x-dev-key') !== process.env.DEV_API_KEY) { res.sendStatus(403); return; }
+  const token = await getAuth().createCustomToken(req.body.uid);   // tester-orders' uid
+  res.json({ token });   // the app signs in with signInWithCustomToken(token)
+});`,
+    reset: String.raw`// On the Firebase emulators, two calls wipe everything:
+//   curl -X DELETE "http://localhost:8080/emulator/v1/projects/myapp-dev/databases/(default)/documents"
+//   curl -X DELETE "http://localhost:9099/emulator/v1/projects/myapp-dev/accounts"
+
+// On a dev Firebase project: a function with the same checks as devSession
+export const devReset = onRequest(async (req, res) => {
+  /* project + key checks as in devSession */
+  const db = getFirestore();
+  for (const name of ['orders', 'messages']) await db.recursiveDelete(db.collection(name));
+  await seedBaseData();   // the test accounts and the starting point
+  res.json({ ok: true });
+});`,
+    data: String.raw`export const devUser = onRequest(async (req, res) => {
+  /* project + key checks as in devSession */
+  const { preset = 'new' } = req.body;              // 'new' | 'has-orders' | 'premium'
+  const user = await getAuth().createUser({ email: uniqueTestEmail() });
+  const db = getFirestore();
+  await db.collection('users').doc(user.uid).set({ plan: preset === 'premium' ? 'premium' : 'free' });
+  if (preset === 'has-orders') for (let i = 0; i < 3; i++) await db.collection('orders').add({ uid: user.uid });
+  res.json({ uid: user.uid });                      // then sign in with devSession
+});
+
+// Check what the screen doesn't show: a devOrder function that reads the
+// document with the Admin SDK and returns it.` },
+];
+
+const DONT_TOUCH_PROD = ' Do not change how the production build or production backend behaves.';
 const GUIDE = [
   {
     title: 'A separate dev build that talks to a dev backend',
+    asks: 'Which build should a tester use, and which backend may a test write to?',
     why: 'Tests create users, place orders and reset data. They need a build of your app with <b>its own app id</b>, pointing at a backend where that is safe. Then a test can never touch real users, and the dev build installs next to the store app instead of replacing it.',
     label: { android: 'app/build.gradle.kts', ios: 'Dev.xcconfig, used by a "Dev" build configuration and scheme', flutter: 'Building and reading the environment', rn: '.env.dev and .env.prod (react-native-config), then your code' },
     code: {
@@ -644,17 +886,18 @@ API_URL=https://api.example.com
 import Config from 'react-native-config';
 export const isDev = Config.APP_ENV === 'dev';`,
     },
-    note: 'Every shortcut below is switched on only in the dev build, so the store build never contains it.',
-    prompt: st => `Add a separate dev environment to this ${st} app. Create a dev build next to the production one: its own application/bundle id (the production id plus ".dev") and its own app name ("… Dev"), so both can be installed on one phone, and its own backend URL pointing at our dev/staging server. Expose one flag in code that says whether this is the dev build, so test shortcuts can later be switched on only there. Explain how to build and install each one.` + DONT_TOUCH_PROD,
+    note: 'The backend side: a dev server (or a dev Firebase project) with its own database, never a copy of real user data. Every shortcut below is switched on only in the dev build and on the dev backend.',
+    prompt: (st, be) => `Add a separate dev environment to this ${st} app. Create a dev build next to the production one: its own application/bundle id (the production id plus ".dev") and its own app name ("… Dev"), so both can be installed on one phone, and its own backend URL pointing at our dev/staging server (${be}), which has its own database. Expose one flag in code that says whether this is the dev build, so test shortcuts can later be switched on only there. Explain how to build and install each one.` + DONT_TOUCH_PROD,
   },
   {
     title: 'A tester login that skips the sign-in screen',
-    why: 'Sign-in is where most automated runs get stuck: an SMS code, a Google or Apple sheet, a captcha. A dev-only way to open the app <b>already signed in as a test user</b> lets every test start where it matters.',
-    label: { android: 'MainActivity, dev build only', ios: 'App start, dev build only', flutter: 'A dev-only deep link', rn: 'A dev-only deep link' },
+    asks: 'Is there a developer or tester shortcut into the app?',
+    why: 'Sign-in is where most automated runs get stuck: an SMS code, a Google or Apple sheet, a captcha. A dev-only way to open the app <b>already signed in as a test user</b> lets every test start where it matters. It has two halves: the app takes a test user name, and the dev backend hands back a session for it.',
+    label: { android: 'The app: MainActivity, dev build only', ios: 'The app: at start, dev build only', flutter: 'The app: a dev-only deep link', rn: 'The app: a dev-only deep link' },
     code: {
       android: String.raw`if (BuildConfig.FLAVOR == "dev") {
     intent.getStringExtra("sm_test_user")?.let { user ->
-        devSignIn(user)   // through your dev backend: no SMS, no Google sheet
+        devSignIn(user)   // asks the dev backend for a session: no SMS, no Google sheet
     }
 }
 
@@ -663,15 +906,15 @@ export const isDev = Config.APP_ENV === 'dev';`,
       ios: String.raw`// Launch arguments land in UserDefaults
 #if DEV
 if let user = UserDefaults.standard.string(forKey: "smTestUser") {
-    await DevAuth.signIn(as: user)   // through your dev backend: no SMS, no Apple sheet
+    await DevAuth.signIn(as: user)   // asks the dev backend for a session: no SMS, no Apple sheet
 }
 #endif
 
 // SmartMonkey launches the app with the argument:  -smTestUser tester1`,
-      flutter: String.raw`// myapp-dev://dev/login?user=tester1   (links handled as in step 5, e.g. app_links)
+      flutter: String.raw`// myapp-dev://dev/login?user=tester1   (links handled as in step 7, e.g. app_links)
 void handleLink(Uri uri) {
   if (isDev && uri.host == 'dev' && uri.path == '/login') {
-    devSignIn(uri.queryParameters['user']!);   // through your dev backend
+    devSignIn(uri.queryParameters['user']!);   // asks the dev backend for a session
   }
 }`,
       rn: String.raw`// myapp-dev://dev/login?user=tester1
@@ -679,56 +922,61 @@ import { Linking } from 'react-native';
 
 function handleLink(url) {
   const m = url && url.match(/^myapp-dev:\/\/dev\/login\?user=([\w-]+)/);
-  if (isDev && m) devSignIn(m[1]);   // through your dev backend
+  if (isDev && m) devSignIn(m[1]);   // asks the dev backend for a session
 }
 Linking.getInitialURL().then(handleLink);
 Linking.addEventListener('url', ({ url }) => handleLink(url));`,
     },
-    note: 'Your dev backend needs the other half: a dev-only route that gives a session for a test user without a password or code, behind a key (see step 4).',
-    prompt: (st, id) => `Add a dev-only tester login to this ${st} app, so an automated tester can open the app already signed in. When the dev build starts with a test user name (${({ android: 'an intent extra, for example: adb shell am start -n <package>/.MainActivity --es sm_test_user tester1', ios: 'a launch argument, for example: -smTestUser tester1' })[id] || 'a deep link, for example: myapp-dev://dev/login?user=tester1'}), sign in as that user through the dev backend, skipping SMS codes, Google/Apple sheets and captchas. It must not exist in the production build (compile it out, or guard it with the dev-build flag). If the backend needs a dev-only route to issue the session, add it too: registered only outside production and protected by a key read from an environment variable. Show me how to launch the app signed in.` + DONT_TOUCH_PROD,
+    be: 'session',
+    note: 'The backend part also sets up the dev-only routes the next steps add to: they exist only outside production and answer only with the dev key from an environment variable.',
+    prompt: (st, be, id) => `Add a dev-only tester login to this ${st} app and its ${be} backend, so an automated tester can open the app already signed in. In the app: when the dev build starts with a test user name (${({ android: 'an intent extra, for example: adb shell am start -n <package>/.MainActivity --es sm_test_user tester1', ios: 'a launch argument, for example: -smTestUser tester1' })[id] || 'a deep link, for example: myapp-dev://dev/login?user=tester1'}), sign in as that user, skipping SMS codes, Google/Apple sheets and captchas; compile this out of the production build or guard it with the dev-build flag. On the backend: add a dev-only route that returns a session for a test user, registered only outside production and protected by a key read from an environment variable (DEV_API_KEY). Show me how to launch the app signed in.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'Test accounts, each with a purpose',
+    asks: 'Which test accounts exist, and what is each one for?',
+    why: 'A test of an empty inbox needs a user with an empty inbox; a paywall test needs a user who hasn\'t paid. A few fixed accounts on the dev backend, each <b>in a known state</b>, let every test pick the right one. Their passwords live in environment variables, never in the repo.',
+    label: 'docs/test-accounts.md, re-created in that state by the reset in step 4',
+    code: { any: String.raw`| Account        | What it is for                        | Password             |
+|----------------|---------------------------------------|----------------------|
+| tester-new     | brand new, onboarding not finished    | env:QA_PASS_NEW      |
+| tester-empty   | signed up, no data yet                | env:QA_PASS_EMPTY    |
+| tester-orders  | 3 past orders, 1 open                 | env:QA_PASS_ORDERS   |
+| tester-premium | paid subscription                     | env:QA_PASS_PREMIUM  |` },
+    note: 'Keep the list in your repo: the blueprint build reads it, and SmartMonkey picks the right account for each test.',
+    prompt: (st, be) => `Set up a small set of test accounts on this project's dev backend (${be}), each in a known state an automated tester can rely on: for example a brand-new user, a user with no data, a user with typical data and a paid user (adjust to what this app has). Make the seed script or reset route re-create them in that state. Keep their passwords in environment variables, never in the repo. Write docs/test-accounts.md listing each account and what it is for.` + DONT_TOUCH_PROD,
   },
   {
     title: 'One call that resets to a clean start',
+    asks: 'How do you get back to a known state, and does clearing app data give a fresh install?',
     why: 'Each test should start from a known state, not from whatever the last test left behind. A dev-only reset route puts the backend back to a known starting point in one call. On the phone, keep your app\'s data <b>inside its own storage</b>, so clearing app data really gives a fresh install.',
-    label: BACKEND,
-    code: { any: String.raw`// Never registered in production
-if (process.env.APP_ENV !== 'production') {
-  app.post('/dev/reset', requireDevKey, async (req, res) => {
-    await db.truncateAll();     // or drop and migrate
-    await seedBaseData();       // the known starting point
-    res.json({ ok: true });
-  });
-}
-
-function requireDevKey(req, res, next) {
-  if (req.get('x-dev-key') !== process.env.DEV_API_KEY) return res.sendStatus(403);
-  next();
-}` },
-    note: 'Another backend language works the same way: a route that exists only outside production, behind a key from an environment variable. Watch what survives on the phone: on Android, files in shared folders (Downloads, Documents) survive clearing app data and even uninstalling; on iOS, Keychain items survive deleting the app. A run that starts with them looks fresh when it isn\'t.',
-    prompt: st => `Add a dev-only reset to this project so an automated tester can start every test from a clean state. On the backend, add a route (for example POST /dev/reset) that wipes test data and re-creates a known starting point. Register it only outside production and protect it with a key read from an environment variable. In the ${st} app, check where data is kept: anything stored outside the app's own storage (shared folders on Android, the Keychain on iOS) survives clearing app data, so tell me what survives and how to clear it too. Tell me how to call the reset.` + DONT_TOUCH_PROD,
+    be: 'reset',
+    note: 'Watch what survives on the phone: on Android, files in shared folders (Downloads, Documents) survive clearing app data and even uninstalling; on iOS, Keychain items survive deleting the app. A run that starts with them looks fresh when it isn\'t.',
+    prompt: (st, be) => `Add a dev-only reset to this project so an automated tester can start every test from a clean state. On the ${be} backend, add a route (for example POST /dev/reset) that wipes test data and re-creates the test accounts and a known starting point. Register it only outside production and protect it with a key read from an environment variable. In the ${st} app, check where data is kept: anything stored outside the app's own storage (shared folders on Android, the Keychain on iOS) survives clearing app data, so tell me what survives and how to clear it too. Tell me how to call the reset.` + DONT_TOUCH_PROD,
   },
   {
-    title: 'Create test data and test users in one call',
-    why: 'A test like "an open order can be cancelled" needs an open order first. Creating it by tapping through five screens is slow, and it can fail on screens the test isn\'t about. A dev-only route creates it directly and returns what the test needs. A read route lets a test <b>check a result</b> the screen doesn\'t show.',
-    label: BACKEND,
-    code: { any: String.raw`// Inside the same production check as /dev/reset
-app.post('/dev/users', requireDevKey, async (req, res) => {
-  const { preset = 'new' } = req.body;      // 'new' | 'has-orders' | 'premium'
-  const user = await createUser({ email: uniqueTestEmail() });
-  if (preset === 'has-orders') await createOrders(user, 3);
-  if (preset === 'premium') await grantPremium(user);
-  res.json({ user: user.name, id: user.id });   // then sign in with the tester login
-});
+    title: 'Named starting points',
+    asks: 'Are there named starting conditions already written down?',
+    why: 'Tests say where they begin: "signed in, with an open order". Write your starting points down once, <b>each with a name</b>, and every test means the same thing. SmartMonkey then knows which reset and which account to use before each test.',
+    label: 'docs/test-accounts.md, under the accounts',
+    code: { any: String.raw`## Starting points
 
-// Check what the screen doesn't show:
-app.get('/dev/orders/:id', requireDevKey, async (req, res) => {
-  res.json(await getOrder(req.params.id));
-});` },
-    note: 'Give test users emails on a domain you own, so they are easy to recognise and delete.',
-    prompt: () => `Add dev-only routes to this project's backend so an automated tester can set up data without going through the app's screens: create a test user from a preset (for example a brand-new user, one with a few orders, a paid user; adjust to what this app has) and create the main records the app works with. Also add read-only routes that return a record's state, so a test can check results the screen doesn't show. Register them only outside production, protect them with a key read from an environment variable, and give test users recognisable emails. List the routes with an example call for each.` + DONT_TOUCH_PROD,
+- base-new-user   : backend reset, app data cleared, not signed in
+- base-signed-in  : backend reset, signed in as tester-orders, notifications allowed
+- base-premium    : backend reset, signed in as tester-premium, on the home screen` },
+    note: 'Each one names a reset (step 4) and an account (step 3), plus anything else that must be true: permissions given, a screen open, a feature flag on.',
+    prompt: () => `Write down the named starting points our tests begin from, in docs/test-accounts.md under the test accounts. Each one gets a short name and says, in plain words, which reset to run, which test account is signed in (or none), and what else must be true (permissions given, the screen it starts on, feature flags). Base them on how this app is actually used and tested; ask me if something isn't clear from the repo.`,
+  },
+  {
+    title: 'Create test data and check results in one call',
+    asks: 'Is there a dev or tester API: seed data, create a test user, switch a feature flag, read a record?',
+    why: 'A test like "an open order can be cancelled" needs an open order first. Creating it by tapping through five screens is slow, and it can fail on screens the test isn\'t about. A dev-only route creates it directly and returns what the test needs. A read route lets a test <b>check a result</b> the screen doesn\'t show.',
+    be: 'data',
+    note: 'Feature flags work the same way: a dev route that switches one on or off for a test. Give test users emails on a domain you own, so they are easy to recognise and delete.',
+    prompt: (st, be) => `Add dev-only routes to this project's ${be} backend so an automated tester can set up data without going through the app's screens: create a test user from a preset (for example a brand-new user, one with a few orders, a paid user; adjust to what this app has), create the main records the app works with, and switch feature flags if the app has them. Also add read-only routes that return a record's state, so a test can check results the screen doesn't show. Register them only outside production, protect them with a key read from an environment variable, and give test users recognisable emails. List the routes with an example call for each.` + DONT_TOUCH_PROD,
   },
   {
     title: 'Deep links straight to screens',
+    asks: 'Is there a deep link or launch argument that jumps straight to a screen?',
     why: 'A test of the settings screen shouldn\'t have to get there through the home screen and a menu. A link that <b>opens a screen directly</b> makes the test shorter and keeps it from failing on screens it isn\'t testing.',
     label: { android: 'AndroidManifest.xml of the dev flavor (src/dev/AndroidManifest.xml)', ios: 'SwiftUI, with a URL type "myapp-dev" in the Dev configuration only', flutter: 'go_router', rn: 'React Navigation' },
     code: {
@@ -780,22 +1028,79 @@ app.get('/dev/orders/:id', requireDevKey, async (req, res) => {
     prompt: st => `Add deep links to the main screens of this ${st} app, for the dev build only, so an automated tester can open a screen directly. Use a URL scheme only the dev build registers (for example myapp-dev://screen/<name>), cover every main screen, and let screens that show one record take its id (myapp-dev://screen/orders/42). If a screen needs a signed-in user, sign in first and then continue to the screen. List every link you added.` + DONT_TOUCH_PROD,
   },
   {
-    title: 'Test accounts, each with a purpose',
-    why: 'A test of an empty inbox needs a user with an empty inbox; a paywall test needs a user who hasn\'t paid. A few fixed accounts on the dev backend, each <b>in a known state</b>, let every test pick the right one. Their passwords live in environment variables, never in the repo.',
-    label: 'docs/test-accounts.md, re-created in that state by /dev/reset',
-    code: { any: String.raw`| Account        | What it is for                        | Password             |
-|----------------|---------------------------------------|----------------------|
-| tester-new     | brand new, onboarding not finished    | env:QA_PASS_NEW      |
-| tester-empty   | signed up, no data yet                | env:QA_PASS_EMPTY    |
-| tester-orders  | 3 past orders, 1 open                 | env:QA_PASS_ORDERS   |
-| tester-premium | paid subscription                     | env:QA_PASS_PREMIUM  |` },
-    note: 'Keep the list in your repo: the blueprint build reads it, and SmartMonkey picks the right account for each test.',
-    prompt: () => `Set up a small set of test accounts on this project's dev backend, each in a known state an automated tester can rely on: for example a brand-new user, a user with no data, a user with typical data and a paid user (adjust to what this app has). Make the reset route or seed script re-create them in that state. Keep their passwords in environment variables, never in the repo. Write docs/test-accounts.md listing each account and what it is for.` + DONT_TOUCH_PROD,
+    title: 'A hidden dev menu',
+    asks: 'Is there a dev or debug page, or a hidden menu, inside the app?',
+    why: 'Some things are easiest from inside the app. A menu that exists <b>only in the dev build</b>, opened by a long-press on the version number, lets SmartMonkey (and your own team) sign in as a test user, reset, or switch a feature flag in two taps.',
+    label: { android: 'Dev build only: long-press the version number', ios: 'Dev build only: long-press the version number', flutter: 'Dev build only: long-press the version number', rn: 'Dev build only: long-press the version number' },
+    code: {
+      android: String.raw`if (BuildConfig.FLAVOR == "dev") {
+    versionText.setOnLongClickListener {
+        startActivity(Intent(this, DevMenuActivity::class.java))
+        true
+    }
+}
+
+// DevMenuActivity: sign in as a test user, reset the backend,
+// switch feature flags, show which backend this build talks to`,
+      ios: String.raw`#if DEV
+Text(appVersion)
+    .onLongPressGesture { showDevMenu = true }
+    .sheet(isPresented: $showDevMenu) { DevMenuView() }
+#endif
+
+// DevMenuView: sign in as a test user, reset the backend,
+// switch feature flags, show which backend this build talks to`,
+      flutter: String.raw`GestureDetector(
+  onLongPress: isDev
+      ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DevMenu()))
+      : null,
+  child: Text(appVersion),
+)
+
+// DevMenu: sign in as a test user, reset the backend,
+// switch feature flags, show which backend this build talks to`,
+      rn: String.raw`<Pressable onLongPress={isDev ? () => navigation.navigate('DevMenu') : undefined}>
+  <Text>{appVersion}</Text>
+</Pressable>
+
+// DevMenu screen: sign in as a test user, reset the backend,
+// switch feature flags, show which backend this build talks to`,
+    },
+    note: 'The menu calls the same dev routes as steps 2, 4 and 6, so it needs no new backend code.',
+    prompt: st => `Add a hidden dev menu to this ${st} app, in the dev build only, opened by a long-press on the version number in settings (or the nearest equivalent). It should let a tester: sign in as one of the test accounts, run the backend reset, switch the app's feature flags, and see which backend this build talks to. Use the dev-only backend routes if they exist. It must not be reachable in the production build.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'Screens SmartMonkey can see',
+    asks: 'Which screens block screen capture?',
+    why: 'Payment, password and banking screens often block screenshots. SmartMonkey sees your app through screenshots, so on those screens it is blind and the evidence in the report is black. <b>Block capture in the store build only.</b>',
+    label: { android: 'Wherever you set FLAG_SECURE', ios: 'Wherever you react to screen capture', flutter: 'e.g. with the screen_protector package', rn: 'e.g. with expo-screen-capture' },
+    code: {
+      android: String.raw`// Block screenshots in the store build only
+if (BuildConfig.FLAVOR != "dev") {
+    window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,
+                    WindowManager.LayoutParams.FLAG_SECURE)
+}`,
+      ios: String.raw`// If you hide content while the screen is captured, keep it visible in the dev build
+#if !DEV
+if UIScreen.main.isCaptured { hideSensitiveContent() }
+#endif`,
+      flutter: String.raw`// Block screenshots in the store build only
+if (!isDev) await ScreenProtector.preventScreenshotOn();`,
+      rn: String.raw`import { preventScreenCaptureAsync } from 'expo-screen-capture';
+
+// Block screenshots in the store build only
+if (!isDev) preventScreenCaptureAsync();`,
+    },
+    note: 'Leave the protection on in the store build: real users still get it. The dev build only ever shows test data, so it has nothing to hide.',
+    prompt: st => `Find every place this ${st} app blocks screenshots or screen recording, or hides content while the screen is captured, and switch that off in the dev build only, so an automated tester can see every screen. Keep the protection exactly as it is in the production build. List each screen you changed.` + DONT_TOUCH_PROD,
   },
 ];
 
-let STACK = 'android';
-try { const s = localStorage.getItem('sm-stack'); if (STACKS.some(x => x.id === s)) STACK = s; } catch {}
+let STACK = 'android', BACKEND = 'node';
+try {
+  const s = localStorage.getItem('sm-stack'); if (STACKS.some(x => x.id === s)) STACK = s;
+  const b = localStorage.getItem('sm-backend'); if (BACKENDS.some(x => x.id === b)) BACKEND = b;
+} catch {}
 
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; }
@@ -806,39 +1111,53 @@ async function copyText(text) {
     t.remove(); return ok;
   }
 }
-function copyButton(label, cls, getText, status) {
+function copyButton(label, cls, done, getText, status) {
   const b = el('button', cls, label);
   b.onclick = async () => {
     const ok = await copyText(getText());
-    status.textContent = ok ? (cls ? 'Example copied.' : 'Prompt copied. Paste it into your AI in this repo.') : 'Could not copy. Select the text and copy it by hand.';
+    status.textContent = ok ? done : 'Could not copy. Select the text and copy it by hand.';
     clearTimeout(status._t); status._t = setTimeout(() => { status.textContent = ''; }, 4000);
   };
   return b;
 }
-function renderGuide() {
-  const stacks = $('guideStacks'); stacks.innerHTML = '';
-  for (const s of STACKS) {
+function stackPills(boxId, name, list, current, onPick) {
+  const box = $(boxId); box.innerHTML = '';
+  for (const s of list) {
     const lab = el('label', 'pill');
-    const inp = document.createElement('input'); inp.type = 'radio'; inp.name = 'guideStack'; inp.value = s.id; inp.checked = s.id === STACK;
-    inp.onchange = () => { STACK = s.id; try { localStorage.setItem('sm-stack', STACK); } catch {} renderGuideList(); };
-    lab.append(inp, document.createTextNode(s.label)); stacks.appendChild(lab);
+    const inp = document.createElement('input'); inp.type = 'radio'; inp.name = name; inp.value = s.id; inp.checked = s.id === current;
+    inp.onchange = () => onPick(s.id);
+    lab.append(inp, document.createTextNode(s.label)); box.appendChild(lab);
   }
+}
+function renderGuide() {
+  stackPills('guideStacks', 'guideStack', STACKS, STACK, id => { STACK = id; try { localStorage.setItem('sm-stack', id); } catch {} renderGuideList(); });
+  stackPills('guideBackends', 'guideBackend', BACKENDS, BACKEND, id => { BACKEND = id; try { localStorage.setItem('sm-backend', id); } catch {} renderGuideList(); });
   renderGuideList();
+}
+// What one card shows for the chosen app + backend: zero or more labelled code blocks.
+function guideBlocks(g) {
+  const out = [];
+  if (g.code) out.push({ label: typeof g.label === 'string' ? g.label : g.label[STACK], code: g.code.any || g.code[STACK] });
+  if (g.be) { const b = BACKENDS.find(x => x.id === BACKEND); out.push({ label: 'The backend: ' + b.label, code: b[g.be] }); }
+  return out;
 }
 function renderGuideList() {
   const list = $('guideList'); list.innerHTML = '';
-  const stackLabel = STACKS.find(s => s.id === STACK).label.replace(/ \(.*\)$/, '');
+  const st = STACKS.find(s => s.id === STACK).name, be = BACKENDS.find(b => b.id === BACKEND).label;
   for (const g of GUIDE) {
     const li = el('li', 'g-item');
     const head = el('div', 'g-head'); head.appendChild(el('h3', null, g.title)); li.appendChild(head);
     const body = el('div', 'g-body');
+    const asks = el('p', 'g-asks'); asks.append(el('span', 'g-asks-l', 'The blueprint asks'), document.createTextNode(g.asks)); body.appendChild(asks);
     const why = el('p', 'g-why'); why.innerHTML = g.why; body.appendChild(why);   // our own static copy, never data
-    const code = g.code.any || g.code[STACK];
-    body.appendChild(el('p', 'g-code-l', typeof g.label === 'string' ? g.label : g.label[STACK]));
-    body.appendChild(el('pre', 'g-code', code));
+    const blocks = guideBlocks(g);
+    for (const b of blocks) { body.appendChild(el('p', 'g-code-l', b.label)); body.appendChild(el('pre', 'g-code', b.code)); }
     if (g.note) body.appendChild(el('p', 'g-note', g.note));
     const acts = el('div', 'g-acts'); const status = el('span', 'status'); status.setAttribute('role', 'status');
-    acts.append(copyButton('Copy prompt for your AI', '', () => g.prompt(stackLabel, STACK), status), copyButton('Copy example', 'ghost', () => code, status), status);
+    acts.append(
+      copyButton('Copy prompt for your AI', '', 'Prompt copied. Paste it into your AI in this repo.', () => g.prompt(st, be, STACK), status),
+      copyButton(blocks.length > 1 ? 'Copy examples' : 'Copy example', 'ghost', blocks.length > 1 ? 'Examples copied.' : 'Example copied.', () => blocks.map(b => b.code).join('\n\n'), status),
+      status);
     body.appendChild(acts);
     li.appendChild(body); list.appendChild(li);
   }
