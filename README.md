@@ -76,6 +76,30 @@ page (real dropdowns/checkboxes), and writes `smartmonkey/blueprint.json` for yo
 to review. Nothing but the blueprint you approve leaves your machine. The app runs
 in the foreground; Ctrl-C to stop.
 
+## Plane
+
+If your team keeps test cases in [Plane](https://plane.so) (a fork with test cases
+turned on), connect it in the app: address, workspace, project id and an API key
+(kept in your OS keychain). While building, the AI can then **read** the project's
+existing cases and flows, so it proposes what's missing instead of repeating them.
+It can never write to Plane.
+
+To keep `smartmonkey/cases.json` and Plane in step, add the sync link id from
+Plane (Test cases → Sync → New link) and run:
+
+```
+smartmonkey sync --dry-run   # what would change
+smartmonkey sync             # do it
+smartmonkey run --sync       # build, then sync
+```
+
+New cases arrive in Plane as *proposed* for someone to accept, and come back
+renamed to their Plane key (e.g. `TAGGY-TC-12`). An edit on one side goes to the
+other. If a case changed on both sides, Plane holds it as a conflict for a person
+to resolve, and your copy stays as it is until then. The blueprint's flows are
+sent too. In CI, set `PLANE_URL`, `PLANE_WORKSPACE`, `PLANE_PROJECT`, `PLANE_LINK`
+and `PLANE_API_KEY` instead; a conflict makes the job fail (exit code 3).
+
 ## Privacy
 
 The blueprint carries **no source**: no file paths, no line numbers, no

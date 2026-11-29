@@ -147,6 +147,11 @@
   .tile-form h3 { display:flex; align-items:center; gap:10px; margin:0 0 4px; font-size:15px; }
   .conn-setup { display:flex; gap:8px; align-items:center; }
   .conn-setup input { width:220px; padding:6px 10px; font-size:13px; }
+  .conn-row.multi { flex-wrap:wrap; }
+  .conn-setup.multi { flex-basis:100%; display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); }
+  .conn-setup.multi input { width:auto; min-width:0; }
+  .conn-acts { display:contents; }
+  .conn-setup.multi .conn-acts { grid-column:1 / -1; display:flex; gap:8px; justify-content:flex-end; }
   .project { margin:4px 0 0; font-size:15px; color:var(--slate); }
   .project b { color:var(--ink); }
   .bp-acts { display:flex; gap:8px; flex-wrap:wrap; }
@@ -670,6 +675,7 @@ function renderConnections(c) {
   box.appendChild(start);
   $('asks').appendChild(box);
   updateConnections(c); setWorking();
+  if (!Object.keys(CONNECTOR_DEFS).length) loadConnectors().then(() => updateConnections(c));   // fields not loaded yet
 }
 function updateConnections(c) {
   const list = document.getElementById('conns-list'); if (!list) return;
@@ -682,18 +688,31 @@ function updateConnections(c) {
     if (!real) row.appendChild(el('span', 'conn-badge skipped', "Can't connect yet"));
     else if (st === 'pending') {
       // a real connector that isn't set up yet: paste the key right here
-      const setup = el('span', 'conn-setup');
-      const key = el('input'); key.type = 'password'; key.placeholder = `${svc} API key`; key.autocomplete = 'off';
+      // a real connector that isn't set up yet: fill in its fields right here
+      const id = svc.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const fields = (CONNECTOR_DEFS[id] && CONNECTOR_DEFS[id].fields) || [{ id: 'apiKey', label: 'API key', secret: true }];
+      const multi = fields.length > 1;
+      const setup = el('span', multi ? 'conn-setup multi' : 'conn-setup');
+      if (multi) row.classList.add('multi');
+      const inputs = fields.map(f => {
+        const i = el('input'); i.type = f.secret ? 'password' : 'text'; i.autocomplete = 'off';
+        i.placeholder = multi ? f.label : `${svc} ${f.label}`; i.title = f.help || f.label; setup.appendChild(i); return [f, i];
+      });
       const conn = el('button', 'conn-btn', 'Connect');
       conn.onclick = async () => {
         conn.disabled = true; conn.textContent = 'Testing…';
-        const id = svc.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const res = await api('POST', `/api/connectors/${id}`, { fields: { apiKey: key.value } });
-        if (!res || !res.ok) { conn.disabled = false; conn.textContent = 'Connect'; key.value = ''; key.placeholder = (res && res.error) || 'That key did not work'; return; }
+        const res = await api('POST', `/api/connectors/${id}`, { fields: Object.fromEntries(inputs.map(([f, i]) => [f.id, i.value])) });
+        if (!res || !res.ok) {
+          conn.disabled = false; conn.textContent = 'Connect';
+          const [, keyInput] = inputs.find(([f]) => f.secret) || inputs[0];
+          keyInput.value = ''; keyInput.placeholder = (res && res.error) || 'That did not work';
+          return;
+        }
         await setConn(c.id, svc, 'connect'); loadConnectors();
       };
       const skip = el('button', 'conn-btn conn-skip', 'Skip'); skip.onclick = () => setConn(c.id, svc, 'skip');
-      setup.appendChild(key); setup.appendChild(conn); setup.appendChild(skip); row.appendChild(setup);
+      const acts = el('span', 'conn-acts'); acts.appendChild(conn); acts.appendChild(skip);
+      setup.appendChild(acts); row.appendChild(setup);
     } else row.appendChild(el('span', 'conn-badge ' + st, st === 'connected' ? `Connected${c.accounts && c.accounts[svc] ? ' as ' + c.accounts[svc] : ''} ✓` : 'Not connected'));
     list.appendChild(row);
   }
@@ -774,10 +793,12 @@ function iconFor(label) {
 }
 
 // ---- connections ----
+let CONNECTOR_DEFS = {};   // id → { label, fields } from /api/connectors
 async function loadConnectors() {
   const r = await api('GET', '/api/connectors');
   const box = $('connectors'); box.innerHTML = '';
   const all = (r && r.connectors) || [];
+  CONNECTOR_DEFS = Object.fromEntries(all.map(c => [c.id, c]));
   const on = all.filter(c => c.status === 'connected'), off = all.filter(c => c.status !== 'connected');
   const side = $('sideConns'); side.innerHTML = '';
   for (const c of on) { const li = el('li'); li.appendChild(iconFor(c.label)); li.appendChild(el('span', null, c.label)); li.appendChild(el('span', 'who', '✓')); li.title = `Connected as ${c.account}`; side.appendChild(li); }

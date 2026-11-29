@@ -23,13 +23,14 @@ function fakeFetch(respond) {
 }
 const linear = CONNECTORS.find(c => c.id === 'linear');
 
-await check('registry: Linear is a real connector; others are honestly "coming later"; names match loosely', () => {
+await check('registry: Linear and Plane are real connectors; others are honestly "coming later"; names match loosely', () => {
   assert.ok(linear);
   assert.equal(findConnector('Linear').id, 'linear');
   assert.equal(findConnector('linear.app').id, 'linear');
   assert.equal(findConnector('Jira'), null);
   assert.ok(COMING_LATER.includes('Jira') && COMING_LATER.includes('Notion'));
-  assert.ok(allTools().every(t => /^linear_/.test(t.name)));
+  assert.ok(allTools().every(t => /^(linear|plane)_/.test(t.name)));
+  assert.equal(findConnector('Plane').id, 'plane');
   assert.equal(findTool('linear_get_issue').connector, 'linear');
   assert.equal(findTool('linear_delete_issue'), null);
 });

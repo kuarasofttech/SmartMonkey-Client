@@ -22,6 +22,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, extname } from 'node:path';
 import { DRIVERS, detectDrivers } from './drivers.mjs';
+import { createHash } from 'node:crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Kit assets: a bundled copy next to the CLI when packaged/standalone, else the
@@ -121,8 +122,8 @@ function runViaCli(prompt, forced, found) {
   console.log(`Building the blueprint with ${driver.label} in ${process.cwd()} …`);
   console.log('It interviews you, reads the repo, and writes smartmonkey/blueprint.json (+ cases.json if you asked).\n');
   const child = spawn(driver.bin, [prompt], { stdio: 'inherit', cwd: process.cwd() });
-  child.on('exit', () => existsSync(join(KIT_DIR, 'blueprint.json'))
-    ? (console.log('\nProfiling done. Opening the editor to review + edit before you upload…'), serve(Number(opt('port')) || 8899))
+  child.on('exit', async () => existsSync(join(KIT_DIR, 'blueprint.json'))
+    ? (flag('sync') && await cmdSync().catch(e => console.error(e.message)), console.log('\nProfiling done. Opening the editor to review + edit before you upload…'), serve(Number(opt('port')) || 8899))
     : console.log('\nNo blueprint.json was written. Re-run, or open smartmonkey/builder-prompt.md yourself.'));
   child.on('error', e => { console.error(`could not launch ${driver.bin}: ${e.message}`); process.exit(2); });
 }
@@ -138,7 +139,10 @@ async function runEmbedded(prompt, res) {
   let r;
   try { r = await embed.runAgent({ prompt, callModel, runTool, onText: t => process.stdout.write(t.trim() ? t + '\n' : '') }); }
   catch (e) { console.error('\nrun failed: ' + e.message); process.exit(2); }
-  if (embed.producedBlueprint(process.cwd())) { console.log('\nDone. Opening the editor to review + edit before you upload…'); serve(Number(opt('port')) || 8899); }
+  if (embed.producedBlueprint(process.cwd())) {
+    if (flag('sync')) await cmdSync().catch(e => console.error(e.message));
+    console.log('\nDone. Opening the editor to review + edit before you upload…'); serve(Number(opt('port')) || 8899);
+  }
   else console.log(`\nNo blueprint.json was written (${r?.reason || 'the model stopped'}). Try again, or use --driver <cli>.`);
 }
 
@@ -189,6 +193,32 @@ async function cmdApp() {
   openBrowser(url);
 }
 
+/** Plane credentials: PLANE_* environment variables, else the Plane connector saved in `smartmonkey app`. */
+async function planeCreds() {
+  const env = process.env;
+  if (env.PLANE_API_KEY) {
+    return { url: env.PLANE_URL, workspace: env.PLANE_WORKSPACE, project: env.PLANE_PROJECT, linkId: env.PLANE_LINK, apiKey: env.PLANE_API_KEY };
+  }
+  const { makeSecrets } = await import('./secrets.mjs');
+  const projectKey = createHash('sha256').update(resolve(process.cwd())).digest('hex').slice(0, 12);
+  try { const raw = makeSecrets().get(`connector:plane:${projectKey}`); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+async function cmdSync() {
+  ensureScaffold();
+  const { syncKit } = await import('./plane-sync.mjs');
+  const dryRun = flag('dry-run');
+  const s = await syncKit(KIT_DIR, await planeCreds(), { dryRun, trigger: process.env.CI ? 'auto' : 'manual' });
+  const list = (label, ids) => ids.length && console.log(`  ${label} (${ids.length}): ${ids.join(', ')}`);
+  console.log(dryRun ? 'Plane sync — what would change:' : 'Synced with Plane:');
+  list('from Plane', s.take); list('to Plane', s.push); list('removed here (retired in Plane)', s.drop); list('retired in Plane (deleted here)', s.retire);
+  if (!s.take.length && !s.push.length && !s.drop.length && !s.retire.length) console.log('  already in step');
+  if (s.flows) console.log(`  flows sent: ${s.flows}`);
+  if (s.conflicts.length) console.log(`  CONFLICTS (${s.conflicts.length}): ${s.conflicts.join(', ')} — changed in Plane and here. Resolve them in Plane (Test cases → Sync); until then they stay as they are here.`);
+  for (const e of s.errors) console.log(`  error: ${e}`);
+  if (s.conflicts.length && process.env.CI) process.exitCode = 3;   // fail a CI job so someone looks
+}
+
 function help() {
   console.log(`smartmonkey — local client for SmartMonkey QA blueprinting (your source never leaves your machine)
 
@@ -203,6 +233,10 @@ function help() {
   smartmonkey check [--watch]  freshness — has the code moved since the blueprint?
                    [--strict] [--list]
   smartmonkey drivers          which AI CLIs are available here
+  smartmonkey sync [--dry-run] sync smartmonkey/cases.json + the blueprint's flows with Plane
+                               (connect Plane in \`smartmonkey app\`, or set PLANE_URL,
+                               PLANE_WORKSPACE, PLANE_PROJECT, PLANE_LINK, PLANE_API_KEY)
+                               \`run --sync\` syncs after a build
 
 The blueprinting runs on YOUR machine via your own logged-in CLI; only the
 blueprint.json / cases.json you approve is ever shared.`);
@@ -215,5 +249,6 @@ switch (cmd) {
   case 'view': ensureScaffold(); serve(Number(opt('port')) || 8899); break;
   case 'check': cmdCheck(); break;
   case 'drivers': cmdDrivers(); break;
+  case 'sync': cmdSync().catch(e => { console.error(e.message); process.exit(2); }); break;
   default: help();
 }

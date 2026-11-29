@@ -3,8 +3,9 @@
  * anything not here is shown honestly as "coming later" — never faked.
  */
 import { linear } from './linear.mjs';
+import { plane } from './plane.mjs';
 
-export const CONNECTORS = [linear];
+export const CONNECTORS = [linear, plane];
 export const COMING_LATER = ['Jira', 'Confluence', 'Notion', 'Figma', 'GitHub Issues', 'Azure DevOps', 'ClickUp', 'Asana'];
 
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
