@@ -277,6 +277,28 @@
     .side-foot { margin-top:0; }
     .ws { height:auto; overflow:visible; padding:18px 16px 40px; }
   }
+  /* ---- "Make your app easy to test" guide ---- */
+  .linkish.inline { margin:0; font-size:inherit; }
+  .guide-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0 6px; }
+  .guide-bar-l { font-size:13px; font-weight:600; color:var(--slate); }
+  .guide-bar .pills { margin:0; }
+  .guide-list { list-style:none; margin:8px 0 0; padding:0; counter-reset:g; }
+  .g-item { counter-increment:g; padding:18px 0; border-top:1px solid var(--line-2); }
+  .g-item:first-child { border-top:0; }
+  .g-head { display:flex; align-items:baseline; gap:10px; }
+  .g-head::before { content:counter(g); flex:none; font-family:var(--serif); font-weight:600; font-size:20px; line-height:1; color:var(--brand); }
+  .g-head h3 { margin:0; font-size:16px; font-weight:700; letter-spacing:-.01em; }
+  .g-body { padding-left:22px; max-width:880px; }
+  .g-why { margin:4px 0 0; color:var(--slate); max-width:70ch; }
+  .g-why b { color:var(--ink); }
+  .g-code-l { margin:12px 0 5px; font-size:12px; font-weight:600; color:var(--slate); }
+  .g-code { margin:0; padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--raised); overflow-x:auto; font:12.5px/1.6 var(--mono); color:var(--ink); white-space:pre; }
+  .g-note { margin:8px 0 0; font-size:13px; color:var(--slate); max-width:70ch; }
+  .g-acts { display:flex; align-items:center; gap:10px; margin-top:12px; }
+  .g-acts button { padding:6px 12px; font-size:13px; }
+  .g-acts .status { margin:0; }
+  .guide-foot { max-width:902px; margin-top:6px; padding-top:14px; border-top:1px solid var(--line-2); }
+  @media (max-width:480px) { .g-body { padding-left:0; } }
 </style>
 </head>
 <body>
@@ -305,6 +327,11 @@
       <h2 class="side-h">Connections</h2>
       <ul class="side-conns" id="sideConns"></ul>
       <button class="linkish" id="connsBtn">Manage connections</button>
+    </div>
+
+    <div class="side-sec">
+      <h2 class="side-h">Before you build</h2>
+      <button class="linkish" id="guideBtn">Make your app easy to test</button>
     </div>
 
     <div class="side-foot">
@@ -360,6 +387,17 @@
       <div id="connectors"><p class="status">Loading…</p></div>
     </section>
 
+    <section class="card hide panel" id="secGuide" aria-labelledby="guideTitle">
+      <div class="panel-head"><h2 class="plain" id="guideTitle">Make your app easy to test</h2><button class="ghost" id="guideClose">Close</button></div>
+      <p class="sub">SmartMonkey drives your app like a person: it reads the screen and taps. Every step it can skip is time saved and one less place to fail. These six additions are the ones that help most. Add the ones you can, then build your blueprint: the build finds them and tells the tester how to use them.</p>
+      <div class="guide-bar">
+        <span class="guide-bar-l" id="stackLabel">Your app</span>
+        <div class="pills" id="guideStacks" role="radiogroup" aria-labelledby="stackLabel"></div>
+      </div>
+      <ol class="guide-list" id="guideList"></ol>
+      <p class="status guide-foot">Each card has a prompt for your own AI (Claude Code, Cursor, Codex, Gemini…). Paste it in your repo and review what it writes. SmartMonkey never changes your code.</p>
+    </section>
+
     <header class="ws-head hide" id="bpbar">
       <div class="ws-title">
         <h2 id="bpTitle"></h2>
@@ -383,6 +421,7 @@
       <div>
         <h2 class="plain">No blueprint yet</h2>
         <p class="sub">Press <b>New build</b>. SmartMonkey reads this repo, asks you a few questions here (you just click an answer), and writes <code>smartmonkey/blueprint.json</code>.</p>
+        <p class="sub">First time? <button class="linkish inline" id="guideBtn2">See what makes an app easy to test</button>: a few small additions to your app make SmartMonkey runs faster and more reliable.</p>
       </div>
     </section>
 
@@ -537,9 +576,282 @@ $('modeCli').onchange = async () => {
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
 $('stop').onclick = async () => { $('stop').disabled = true; await api('POST', '/api/stop'); refresh(); };
-$('settingsBtn').onclick = () => { $('secConns').classList.add('hide'); $('settings').classList.toggle('hide'); };
-$('connsBtn').onclick = () => { $('settings').classList.add('hide'); $('secConns').classList.toggle('hide'); };
+$('settingsBtn').onclick = () => { $('secConns').classList.add('hide'); $('secGuide').classList.add('hide'); $('settings').classList.toggle('hide'); };
+$('connsBtn').onclick = () => { $('settings').classList.add('hide'); $('secGuide').classList.add('hide'); $('secConns').classList.toggle('hide'); };
 $('connsClose').onclick = () => $('secConns').classList.add('hide');
+
+// ---- "Make your app easy to test": examples a developer can add BEFORE the first build.
+// Static: no AI, no repo read. The build's own interview + search then finds what they added.
+const STACKS = [
+  { id: 'android', label: 'Android (Kotlin)' },
+  { id: 'ios', label: 'iOS (Swift)' },
+  { id: 'flutter', label: 'Flutter' },
+  { id: 'rn', label: 'React Native' },
+];
+const BACKEND = 'Backend example (Node / Express), the same for every app';
+const DONT_TOUCH_PROD = ' Do not change how the production build behaves.';
+const GUIDE = [
+  {
+    title: 'A separate dev build that talks to a dev backend',
+    why: 'Tests create users, place orders and reset data. They need a build of your app with <b>its own app id</b>, pointing at a backend where that is safe. Then a test can never touch real users, and the dev build installs next to the store app instead of replacing it.',
+    label: { android: 'app/build.gradle.kts', ios: 'Dev.xcconfig, used by a "Dev" build configuration and scheme', flutter: 'Building and reading the environment', rn: '.env.dev and .env.prod (react-native-config), then your code' },
+    code: {
+      android: String.raw`android {
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".dev"          // com.example.app.dev
+            resValue("string", "app_name", "MyApp Dev")
+            buildConfigField("String", "API_URL", "\"https://api-dev.example.com\"")
+        }
+        create("prod") {
+            dimension = "env"
+            buildConfigField("String", "API_URL", "\"https://api.example.com\"")
+        }
+    }
+    buildFeatures { buildConfig = true }
+}
+
+// In code: BuildConfig.API_URL, and BuildConfig.FLAVOR == "dev"`,
+      ios: String.raw`PRODUCT_BUNDLE_IDENTIFIER = com.example.app.dev
+PRODUCT_NAME = MyApp Dev
+API_URL = https:/$()/api-dev.example.com
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEV
+
+// Info.plist:  <key>API_URL</key> <string>$(API_URL)</string>
+// In code:
+let apiURL = Bundle.main.object(forInfoDictionaryKey: "API_URL") as! String
+#if DEV
+// dev-only code goes here
+#endif`,
+      flutter: String.raw`// Android flavors and iOS schemes named "dev" and "prod", then:
+//   flutter run --flavor dev --dart-define=APP_ENV=dev --dart-define=API_URL=https://api-dev.example.com
+
+const appEnv = String.fromEnvironment('APP_ENV', defaultValue: 'prod');
+const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.example.com');
+const isDev = appEnv == 'dev';`,
+      rn: String.raw`# .env.dev
+APP_ENV=dev
+API_URL=https://api-dev.example.com
+
+# .env.prod
+APP_ENV=prod
+API_URL=https://api.example.com
+
+// With "dev" and "prod" Android flavors (as in native Android):
+//   ENVFILE=.env.dev npx react-native run-android --mode devDebug
+import Config from 'react-native-config';
+export const isDev = Config.APP_ENV === 'dev';`,
+    },
+    note: 'Every shortcut below is switched on only in the dev build, so the store build never contains it.',
+    prompt: st => `Add a separate dev environment to this ${st} app. Create a dev build next to the production one: its own application/bundle id (the production id plus ".dev") and its own app name ("… Dev"), so both can be installed on one phone, and its own backend URL pointing at our dev/staging server. Expose one flag in code that says whether this is the dev build, so test shortcuts can later be switched on only there. Explain how to build and install each one.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'A tester login that skips the sign-in screen',
+    why: 'Sign-in is where most automated runs get stuck: an SMS code, a Google or Apple sheet, a captcha. A dev-only way to open the app <b>already signed in as a test user</b> lets every test start where it matters.',
+    label: { android: 'MainActivity, dev build only', ios: 'App start, dev build only', flutter: 'A dev-only deep link', rn: 'A dev-only deep link' },
+    code: {
+      android: String.raw`if (BuildConfig.FLAVOR == "dev") {
+    intent.getStringExtra("sm_test_user")?.let { user ->
+        devSignIn(user)   // through your dev backend: no SMS, no Google sheet
+    }
+}
+
+// SmartMonkey starts the app with:
+//   adb shell am start -n com.example.app.dev/.MainActivity --es sm_test_user tester1`,
+      ios: String.raw`// Launch arguments land in UserDefaults
+#if DEV
+if let user = UserDefaults.standard.string(forKey: "smTestUser") {
+    await DevAuth.signIn(as: user)   // through your dev backend: no SMS, no Apple sheet
+}
+#endif
+
+// SmartMonkey launches the app with the argument:  -smTestUser tester1`,
+      flutter: String.raw`// myapp-dev://dev/login?user=tester1   (links handled as in step 5, e.g. app_links)
+void handleLink(Uri uri) {
+  if (isDev && uri.host == 'dev' && uri.path == '/login') {
+    devSignIn(uri.queryParameters['user']!);   // through your dev backend
+  }
+}`,
+      rn: String.raw`// myapp-dev://dev/login?user=tester1
+import { Linking } from 'react-native';
+
+function handleLink(url) {
+  const m = url && url.match(/^myapp-dev:\/\/dev\/login\?user=([\w-]+)/);
+  if (isDev && m) devSignIn(m[1]);   // through your dev backend
+}
+Linking.getInitialURL().then(handleLink);
+Linking.addEventListener('url', ({ url }) => handleLink(url));`,
+    },
+    note: 'Your dev backend needs the other half: a dev-only route that gives a session for a test user without a password or code, behind a key (see step 4).',
+    prompt: (st, id) => `Add a dev-only tester login to this ${st} app, so an automated tester can open the app already signed in. When the dev build starts with a test user name (${({ android: 'an intent extra, for example: adb shell am start -n <package>/.MainActivity --es sm_test_user tester1', ios: 'a launch argument, for example: -smTestUser tester1' })[id] || 'a deep link, for example: myapp-dev://dev/login?user=tester1'}), sign in as that user through the dev backend, skipping SMS codes, Google/Apple sheets and captchas. It must not exist in the production build (compile it out, or guard it with the dev-build flag). If the backend needs a dev-only route to issue the session, add it too: registered only outside production and protected by a key read from an environment variable. Show me how to launch the app signed in.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'One call that resets to a clean start',
+    why: 'Each test should start from a known state, not from whatever the last test left behind. A dev-only reset route puts the backend back to a known starting point in one call. On the phone, keep your app\'s data <b>inside its own storage</b>, so clearing app data really gives a fresh install.',
+    label: BACKEND,
+    code: { any: String.raw`// Never registered in production
+if (process.env.APP_ENV !== 'production') {
+  app.post('/dev/reset', requireDevKey, async (req, res) => {
+    await db.truncateAll();     // or drop and migrate
+    await seedBaseData();       // the known starting point
+    res.json({ ok: true });
+  });
+}
+
+function requireDevKey(req, res, next) {
+  if (req.get('x-dev-key') !== process.env.DEV_API_KEY) return res.sendStatus(403);
+  next();
+}` },
+    note: 'Another backend language works the same way: a route that exists only outside production, behind a key from an environment variable. Watch what survives on the phone: on Android, files in shared folders (Downloads, Documents) survive clearing app data and even uninstalling; on iOS, Keychain items survive deleting the app. A run that starts with them looks fresh when it isn\'t.',
+    prompt: st => `Add a dev-only reset to this project so an automated tester can start every test from a clean state. On the backend, add a route (for example POST /dev/reset) that wipes test data and re-creates a known starting point. Register it only outside production and protect it with a key read from an environment variable. In the ${st} app, check where data is kept: anything stored outside the app's own storage (shared folders on Android, the Keychain on iOS) survives clearing app data, so tell me what survives and how to clear it too. Tell me how to call the reset.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'Create test data and test users in one call',
+    why: 'A test like "an open order can be cancelled" needs an open order first. Creating it by tapping through five screens is slow, and it can fail on screens the test isn\'t about. A dev-only route creates it directly and returns what the test needs. A read route lets a test <b>check a result</b> the screen doesn\'t show.',
+    label: BACKEND,
+    code: { any: String.raw`// Inside the same production check as /dev/reset
+app.post('/dev/users', requireDevKey, async (req, res) => {
+  const { preset = 'new' } = req.body;      // 'new' | 'has-orders' | 'premium'
+  const user = await createUser({ email: uniqueTestEmail() });
+  if (preset === 'has-orders') await createOrders(user, 3);
+  if (preset === 'premium') await grantPremium(user);
+  res.json({ user: user.name, id: user.id });   // then sign in with the tester login
+});
+
+// Check what the screen doesn't show:
+app.get('/dev/orders/:id', requireDevKey, async (req, res) => {
+  res.json(await getOrder(req.params.id));
+});` },
+    note: 'Give test users emails on a domain you own, so they are easy to recognise and delete.',
+    prompt: () => `Add dev-only routes to this project's backend so an automated tester can set up data without going through the app's screens: create a test user from a preset (for example a brand-new user, one with a few orders, a paid user; adjust to what this app has) and create the main records the app works with. Also add read-only routes that return a record's state, so a test can check results the screen doesn't show. Register them only outside production, protect them with a key read from an environment variable, and give test users recognisable emails. List the routes with an example call for each.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'Deep links straight to screens',
+    why: 'A test of the settings screen shouldn\'t have to get there through the home screen and a menu. A link that <b>opens a screen directly</b> makes the test shorter and keeps it from failing on screens it isn\'t testing.',
+    label: { android: 'AndroidManifest.xml of the dev flavor (src/dev/AndroidManifest.xml)', ios: 'SwiftUI, with a URL type "myapp-dev" in the Dev configuration only', flutter: 'go_router', rn: 'React Navigation' },
+    code: {
+      android: String.raw`<activity android:name=".MainActivity" android:exported="true">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="myapp-dev" android:host="screen" />
+  </intent-filter>
+</activity>
+
+<!-- In MainActivity, open the screen named by intent.data?.lastPathSegment -->
+<!-- adb shell am start -a android.intent.action.VIEW -d "myapp-dev://screen/settings" -->`,
+      ios: String.raw`WindowGroup {
+    ContentView()
+        .onOpenURL { url in
+            guard url.scheme == "myapp-dev", url.host == "screen" else { return }
+            router.open(url.lastPathComponent)   // "settings", "orders", …
+        }
+}
+
+// SmartMonkey opens:  myapp-dev://screen/settings`,
+      flutter: String.raw`final router = GoRouter(routes: [
+  GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
+  GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+  GoRoute(path: '/orders/:id', builder: (_, s) => OrderScreen(id: s.pathParameters['id']!)),
+]);
+
+// Register the scheme "myapp-dev" for the dev flavor only (Android intent filter,
+// iOS URL type) and turn on Flutter deep linking. Then
+//   myapp-dev://screen/settings  opens  /settings`,
+      rn: String.raw`const linking = {
+  prefixes: ['myapp-dev://screen'],
+  config: {
+    screens: {
+      Settings: 'settings',
+      Order: 'orders/:id',
+    },
+  },
+};
+
+<NavigationContainer linking={linking}>{/* … */}</NavigationContainer>
+
+// Register the scheme "myapp-dev" for the dev build only (Android intent filter,
+// iOS URL type). Then:  myapp-dev://screen/settings`,
+    },
+    note: 'Use a scheme only the dev build registers (myapp-dev://), so the store app never answers these links. Screens that show one record take its id: myapp-dev://screen/orders/42.',
+    prompt: st => `Add deep links to the main screens of this ${st} app, for the dev build only, so an automated tester can open a screen directly. Use a URL scheme only the dev build registers (for example myapp-dev://screen/<name>), cover every main screen, and let screens that show one record take its id (myapp-dev://screen/orders/42). If a screen needs a signed-in user, sign in first and then continue to the screen. List every link you added.` + DONT_TOUCH_PROD,
+  },
+  {
+    title: 'Test accounts, each with a purpose',
+    why: 'A test of an empty inbox needs a user with an empty inbox; a paywall test needs a user who hasn\'t paid. A few fixed accounts on the dev backend, each <b>in a known state</b>, let every test pick the right one. Their passwords live in environment variables, never in the repo.',
+    label: 'docs/test-accounts.md, re-created in that state by /dev/reset',
+    code: { any: String.raw`| Account        | What it is for                        | Password             |
+|----------------|---------------------------------------|----------------------|
+| tester-new     | brand new, onboarding not finished    | env:QA_PASS_NEW      |
+| tester-empty   | signed up, no data yet                | env:QA_PASS_EMPTY    |
+| tester-orders  | 3 past orders, 1 open                 | env:QA_PASS_ORDERS   |
+| tester-premium | paid subscription                     | env:QA_PASS_PREMIUM  |` },
+    note: 'Keep the list in your repo: the blueprint build reads it, and SmartMonkey picks the right account for each test.',
+    prompt: () => `Set up a small set of test accounts on this project's dev backend, each in a known state an automated tester can rely on: for example a brand-new user, a user with no data, a user with typical data and a paid user (adjust to what this app has). Make the reset route or seed script re-create them in that state. Keep their passwords in environment variables, never in the repo. Write docs/test-accounts.md listing each account and what it is for.` + DONT_TOUCH_PROD,
+  },
+];
+
+let STACK = 'android';
+try { const s = localStorage.getItem('sm-stack'); if (STACKS.some(x => x.id === s)) STACK = s; } catch {}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    t.remove(); return ok;
+  }
+}
+function copyButton(label, cls, getText, status) {
+  const b = el('button', cls, label);
+  b.onclick = async () => {
+    const ok = await copyText(getText());
+    status.textContent = ok ? (cls ? 'Example copied.' : 'Prompt copied. Paste it into your AI in this repo.') : 'Could not copy. Select the text and copy it by hand.';
+    clearTimeout(status._t); status._t = setTimeout(() => { status.textContent = ''; }, 4000);
+  };
+  return b;
+}
+function renderGuide() {
+  const stacks = $('guideStacks'); stacks.innerHTML = '';
+  for (const s of STACKS) {
+    const lab = el('label', 'pill');
+    const inp = document.createElement('input'); inp.type = 'radio'; inp.name = 'guideStack'; inp.value = s.id; inp.checked = s.id === STACK;
+    inp.onchange = () => { STACK = s.id; try { localStorage.setItem('sm-stack', STACK); } catch {} renderGuideList(); };
+    lab.append(inp, document.createTextNode(s.label)); stacks.appendChild(lab);
+  }
+  renderGuideList();
+}
+function renderGuideList() {
+  const list = $('guideList'); list.innerHTML = '';
+  const stackLabel = STACKS.find(s => s.id === STACK).label.replace(/ \(.*\)$/, '');
+  for (const g of GUIDE) {
+    const li = el('li', 'g-item');
+    const head = el('div', 'g-head'); head.appendChild(el('h3', null, g.title)); li.appendChild(head);
+    const body = el('div', 'g-body');
+    const why = el('p', 'g-why'); why.innerHTML = g.why; body.appendChild(why);   // our own static copy, never data
+    const code = g.code.any || g.code[STACK];
+    body.appendChild(el('p', 'g-code-l', typeof g.label === 'string' ? g.label : g.label[STACK]));
+    body.appendChild(el('pre', 'g-code', code));
+    if (g.note) body.appendChild(el('p', 'g-note', g.note));
+    const acts = el('div', 'g-acts'); const status = el('span', 'status'); status.setAttribute('role', 'status');
+    acts.append(copyButton('Copy prompt for your AI', '', () => g.prompt(stackLabel, STACK), status), copyButton('Copy example', 'ghost', () => code, status), status);
+    body.appendChild(acts);
+    li.appendChild(body); list.appendChild(li);
+  }
+}
+function openGuide() {
+  $('settings').classList.add('hide'); $('secConns').classList.add('hide');
+  if (!$('guideList').children.length) renderGuide();
+  $('secGuide').classList.remove('hide');
+  $('secGuide').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('guideBtn').onclick = () => $('secGuide').classList.contains('hide') ? openGuide() : $('secGuide').classList.add('hide');
+$('guideBtn2').onclick = openGuide;
+$('guideClose').onclick = () => $('secGuide').classList.add('hide');
 
 async function startBuild(opts = {}) {
   if (!AI_READY) {   // building needs an AI; open the settings right where the user is
