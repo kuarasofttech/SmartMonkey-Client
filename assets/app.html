@@ -302,6 +302,15 @@
   .g-acts .status { margin:0; }
   .guide-foot { max-width:902px; margin-top:6px; padding-top:14px; border-top:1px solid var(--line-2); }
   @media (max-width:480px) { .g-body { padding-left:0; } }
+  .ask-guide { width:min(520px, calc(100vw - 32px)); padding:24px 26px 22px; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--ink); box-shadow:0 12px 40px rgba(0,0,0,.35); }
+  .ask-guide::backdrop { background:rgba(10,12,24,.55); }
+  .ask-guide-head { display:flex; align-items:center; gap:14px; margin-bottom:6px; }
+  .ask-guide-head .mascot { width:72px; height:72px; margin:-6px 0; }
+  .ask-guide-head h2 { font-family:var(--serif); font-size:22px; font-weight:600; letter-spacing:-.02em; }
+  .ask-guide .sub { margin-top:10px; }
+  .ask-guide-off { display:flex; align-items:center; gap:8px; margin:18px 0 0; font-size:14px; font-weight:500; color:var(--slate); cursor:pointer; }
+  .ask-guide-off input { width:auto; margin:0; accent-color:var(--brand); }
+  .ask-guide-acts { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; padding-top:16px; border-top:1px solid var(--line-2); }
 </style>
 </head>
 <body>
@@ -404,6 +413,21 @@
       <ol class="guide-list" id="guideList"></ol>
       <p class="status guide-foot">Each card has a prompt for your own AI (Claude Code, Cursor, Codex, Gemini…). Paste it in your repo and review what it writes. SmartMonkey never changes your code.</p>
     </section>
+
+    <!-- Asked on New build, until "Don't show this again" is ticked. -->
+    <dialog class="ask-guide" id="guideAsk" aria-labelledby="guideAskTitle">
+      <div class="ask-guide-head">
+        <img class="mascot" src="/mascot/front.png" alt="" width="72" height="72">
+        <h2 class="plain" id="guideAskTitle">Before you build</h2>
+      </div>
+      <p class="sub">Your blueprint will ask how a tester signs in, gets back to a clean state and reaches each screen. A few dev-only additions to your app give the best answers, and make every SmartMonkey run faster and more reliable.</p>
+      <p class="sub">Want to see examples for your app and backend first?</p>
+      <label class="ask-guide-off"><input type="checkbox" id="guideAskOff"> Don't show this again</label>
+      <div class="ask-guide-acts">
+        <button class="ghost" id="guideAskBuild">Build now</button>
+        <button id="guideAskShow">Show me the examples</button>
+      </div>
+    </dialog>
 
     <header class="ws-head hide" id="bpbar">
       <div class="ws-title">
@@ -1189,7 +1213,20 @@ async function startBuild(opts = {}) {
   if (r && r.error) logLine('✗ ' + r.error);
   refresh(); loadBlueprints(SELECTED);   // the new build shows up in the list as "Building now"
 }
-$('gen').onclick = () => startBuild();
+// New build first offers the "Make your app easy to test" examples, until the tick says not to.
+const GUIDE_ASK_OFF = 'sm-guide-ask-off';
+function guideAskOff() { try { return localStorage.getItem(GUIDE_ASK_OFF) === '1'; } catch { return false; } }
+function closeGuideAsk() {
+  if ($('guideAskOff').checked) { try { localStorage.setItem(GUIDE_ASK_OFF, '1'); } catch {} }
+  $('guideAsk').close();
+}
+$('gen').onclick = () => {
+  if (guideAskOff() || typeof $('guideAsk').showModal !== 'function') return startBuild();
+  $('guideAskOff').checked = false;
+  $('guideAsk').showModal();
+};
+$('guideAskBuild').onclick = () => { closeGuideAsk(); startBuild(); };
+$('guideAskShow').onclick = () => { closeGuideAsk(); openGuide(); };
 $('genCases').onclick = () => startBuild({ cases: SELECTED });
 $('genCases2').onclick = () => startBuild({ cases: SELECTED });
 $('buildClose').onclick = () => $('buildPanel').classList.add('hide');
