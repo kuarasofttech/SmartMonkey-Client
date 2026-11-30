@@ -228,7 +228,7 @@ function renderDevices(p) {
     if (arr(l.howToUnlink).length) x += `<p class="desc"><b>To undo:</b></p><ol class="steps">${arr(l.howToUnlink).map(s => `<li>${esc(txt(s))}</li>`).join("")}</ol>`;
     if (l.alternative) x += `<p class="desc"><b>Without a camera:</b> ${esc(txt(l.alternative))}</p>`;
     else if (qrWarn) x += `<p class="desc" style="color:var(--warn)">Agents can't scan a QR code shown on another phone. Add another way in: a code to type, a link to open, or a test hook.</p>`;
-    if (arr(l.linkedAccounts).length) x += `<p class="desc"><b>Already linked:</b> ${arr(l.linkedAccounts).map(g => arr(g).map(esc).join(" + ")).join("; ")}</p>`;
+    if (arr(l.linkedAccounts).length) x += `<p class="desc"><b>Already linked:</b> ${arr(l.linkedAccounts).map(g => arr(g).map(id => { const a = arr(p.accounts).find(x => x.label === id); return esc(a ? (a.displayName || a.label) : id); }).join(" + ")).join("; ")}</p>`;
     return x + `</div>`;
   }).join("");
   const rules = arr(p.businessRules).filter(r => arr(r.roles).length || r.withinSeconds != null);
