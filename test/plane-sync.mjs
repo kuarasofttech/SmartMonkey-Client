@@ -96,5 +96,14 @@ await check('a missing setting says what to do', async () => {
   await assert.rejects(S.syncKit(mkdtempSync(join(tmpdir(), 'sm-')), { url: 'x' }), /linkId|workspace/);
 });
 
+check('a step\'s phone and timing are content: changing them changes the hash; empty forms do not (OCLAW-64)', () => {
+  const base = { id: 'T-TC-9', title: 't', expected: 'e', steps: [{ do: 'Send hi', expect: 'Sent', actor: 'alice' }] };
+  const h = S.contentHash(base);
+  assert.notEqual(S.contentHash({ ...base, steps: [{ ...base.steps[0], actor: 'bob' }] }), h, 'another phone');
+  assert.notEqual(S.contentHash({ ...base, steps: [{ ...base.steps[0], within: 10 }] }), h, 'a timing check');
+  assert.equal(S.contentHash({ ...base, steps: [{ ...base.steps[0], actor: ['alice'], parallel: false, expect: 'Sent' }] }), h, 'the same step written differently');
+  assert.equal(S.contentHash({ id: 'X', title: 't', expected: 'e', steps: [{ do: 'x', expect: '' }] }), S.contentHash({ id: 'X', title: 't', expected: 'e', steps: [{ do: 'x' }] }));
+});
+
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log('\nall plane checks passed');

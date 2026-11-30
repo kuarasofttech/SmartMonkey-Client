@@ -114,6 +114,10 @@
   .tc-id { width: auto; min-width: 96px; max-width: 220px; field-sizing: content; font-family: var(--mono); font-size: 12px; color: var(--muted); }
   .tc-title { font-weight: 600; }
   .tc-do { flex: 1; } .tc-expect { flex: 1; }
+  .tc-who, .tc-timing { align-self: center; flex: none; font-size: 12px; white-space: nowrap; }
+  .tc-who { font-weight: 600; width: 112px; overflow: hidden; text-overflow: ellipsis; }
+  .tc-who-none { color: var(--warn); }
+  .tc-timing { color: var(--muted); }
   .tc-expected { width: 100%; }
   .tc-x { background: transparent; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; padding: 4px 8px; }
   .tc-add-step { align-self: flex-start; background: transparent; border: 1px dashed var(--line); border-radius: 6px; color: var(--brand); cursor: pointer; padding: 4px 10px; font-size: 12px; }
@@ -439,18 +443,28 @@ function syncCasesFromDOM() {
     c.priority = get(".tc-priority") || "medium";
     const req = get(".tc-requires"); if (req) c.requires = req; else delete c.requires;
     c.expected = get(".tc-expected");
+    // Only do/expect are edited here; a step's other fields (which phone does it,
+    // its timing, a saved value) are kept from the step the row was drawn from.
+    const before = arr(c.steps);
     c.steps = [...cardEl.querySelectorAll(".tc-step")].map(row => {
       const doV = row.querySelector(".tc-do").value.trim();
       const exV = row.querySelector(".tc-expect").value.trim();
-      const step = { do: doV }; if (exV) step.expect = exV; return step;
+      const kept = row.dataset.si !== undefined ? before[Number(row.dataset.si)] || {} : {};
+      const { do: _d, expect: _e, ...rest } = kept;
+      const step = { ...rest, do: doV }; if (exV) step.expect = exV; return step;
     }).filter(st => st.do);
   });
 }
 
-function stepRow(st) {
-  return `<div class="tc-step">
+function stepRow(st, si, c) {
+  const who = st.actor === undefined ? "" : arr(st.actor).map(id => { const a = arr(c && c.actors).find(x => x.id === id); return a ? a.name : id; }).join(" and ");
+  const timing = [st.notBefore != null ? `not before ${st.notBefore}s` : "", st.within != null ? `within ${st.within}s` : ""].filter(Boolean).join(", ");
+  return `<div class="tc-step"${si === undefined ? "" : ` data-si="${si}"`}>
+    ${who ? `<span class="tc-who" title="${esc(who)}${st.parallel ? ", at the same time as the step before" : ""}">${esc(who)}${st.parallel ? " ∥" : ""}</span>`
+      : arr(c && c.actors).length ? `<span class="tc-who tc-who-none" title="Every step of a test on several phones needs a phone; set its actor in cases.json">No phone</span>` : ""}
     <input class="tc-do" placeholder="do: what the tester does" value="${esc(st.do || "")}">
     <input class="tc-expect" placeholder="expect: a checkable observation (optional)" value="${esc(st.expect || "")}">
+    ${timing ? `<span class="tc-timing">${esc(timing)}</span>` : ""}
     <button class="tc-x" data-act="del-step" title="Remove step">×</button>
   </div>`;
 }
@@ -474,7 +488,8 @@ function caseCard(c, i) {
         <select class="tc-priority">${prio.map(o => `<option${o === (c.priority || "medium") ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>
       </label>
     </div>
-    <div class="tc-steps">${(arr(c.steps).length ? c.steps : [{ do: "" }]).map(stepRow).join("")}
+    ${arr(c.actors).length ? `<p class="desc">Needs ${arr(c.actors).length} phones at once: ${arr(c.actors).map(a => esc(a.name || a.id)).join(", ")}</p>` : ""}
+    <div class="tc-steps">${(arr(c.steps).length ? c.steps.map((st, si) => stepRow(st, si, c)) : [stepRow({ do: "" })]).join("")}
       <button class="tc-add-step" data-act="add-step">+ step</button>
     </div>
     <input class="tc-expected" placeholder="Expected result (the overall pass condition)" value="${esc(c.expected || "")}">

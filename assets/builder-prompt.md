@@ -505,6 +505,38 @@ optional `tags[]`, optional `requires`/`leaves` (a state slug), optional `data` 
 values for `{{placeholders}}`), then `steps[]` (each `{ "do", "expect"? }`) OR a `goal`
 (one sentence), and `expected`. At most 500 cases, 50 steps each.
 
+**Cases that need several devices at once** (only when the blueprint has `roles[]`, from
+interview question 5). A coordinated case lists its `actors`, one per device (2 to 5), and
+every step says which actor does it. Steps run in the order written; a step with
+`"parallel": true` starts together with the one before it. Give a step `"within"` (seconds)
+when the blueprint promises a timing across devices, `"saves"` when it reads a value off the
+screen that another device types (a link code), and use `{{run.token}}` in anything one device
+sends for another to find, so an old message can't pass the test:
+
+```json
+{
+  "id": "TC-20",
+  "title": "Linking a tablet with the code it shows",
+  "actors": [
+    { "id": "parent", "name": "Parent", "role": "parent", "requires": "logged_in:family1" },
+    { "id": "tablet", "name": "Child tablet", "role": "child-tablet", "requires": "fresh" }
+  ],
+  "steps": [
+    { "actor": "tablet", "do": "Open the app and read the 6-digit code it shows", "saves": "code" },
+    { "actor": "parent", "do": "Open Link a tablet and type {{code}}", "expect": "The tablet is listed" },
+    { "actor": "tablet", "do": "Watch the screen", "expect": "The child's home shows", "within": 10 }
+  ],
+  "expected": "The tablet is linked to the family and shows the child's home"
+}
+```
+
+`role` is a `roles[].id` from the blueprint, and `requires` goes on each actor (never on the
+case itself). Also allowed: `"actor": ["bob", "carol"]` when several devices check the same
+thing, `"notBefore"` (seconds), `"from": 2` (measure the timing from step 2 instead of the step
+before), and `fixtures: [{ "link": "<links[].id>", "between": ["parent", "tablet"] }]` for links
+that must already exist before step 1. Every actor must do at least one step, and one device
+can't be in two steps of the same parallel group.
+
 Then print how many cases you produced and where they came from (converted from Jira,
 drafted from flows, regression/integration from recent tracker work, …). The project owner imports `cases.json` in SmartMonkey (Test cases →
 Import JSON → choose file).

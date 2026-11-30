@@ -28,6 +28,25 @@ const stable = v => Array.isArray(v) ? `[${v.map(stable).join(',')}]`
   : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`
   : JSON.stringify(v ?? null);
 
+/**
+ * A step's synced content, written the way the format stores it: an empty expect,
+ * `parallel: false` and absent timing are left out, and a one-item actor list is
+ * the actor. Which phone does a step and its timing ARE content (OCLAW-64): a
+ * change to them must sync like a change to the text.
+ */
+function stepContent(s) {
+  const out = { do: s.do };
+  if (s.expect) out.expect = s.expect;
+  if (s.actor !== undefined && s.actor !== null) {
+    const who = Array.isArray(s.actor) ? [...new Set(s.actor)] : [s.actor];
+    out.actor = who.length === 1 ? who[0] : who;
+  }
+  if (s.parallel) out.parallel = true;
+  for (const k of ['within', 'notBefore', 'from']) if (typeof s[k] === 'number') out[k] = s[k];
+  if (s.saves) out.saves = s.saves;
+  return out;
+}
+
 export function contentHash(c) {
   const content = {};
   for (const [k, v] of Object.entries(c)) {
@@ -38,7 +57,7 @@ export function contentHash(c) {
     content[k] = v;
   }
   if (content.priority === 'medium') delete content.priority;
-  if (Array.isArray(content.steps)) content.steps = content.steps.map(s => (s.expect ? { do: s.do, expect: s.expect } : { do: s.do }));
+  if (Array.isArray(content.steps)) content.steps = content.steps.map(stepContent);
   return createHash('sha256').update(stable(content)).digest('hex').slice(0, 16);
 }
 
