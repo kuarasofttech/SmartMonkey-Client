@@ -457,7 +457,7 @@ function syncCasesFromDOM() {
 }
 
 function stepRow(st, si, c) {
-  const who = st.actor === undefined ? "" : arr(st.actor).map(id => { const a = arr(c && c.actors).find(x => x.id === id); return a ? a.name : id; }).join(" and ");
+  const who = st.actor === undefined ? "" : arr(st.actor).map(id => { const a = arr(c && c.actors).find(x => String(x.id).toLowerCase() === String(id).toLowerCase()); return a ? a.name : id; }).join(" and ");
   const timing = [st.notBefore != null ? `not before ${st.notBefore}s` : "", st.within != null ? `within ${st.within}s` : ""].filter(Boolean).join(", ");
   return `<div class="tc-step"${si === undefined ? "" : ` data-si="${si}"`}>
     ${who ? `<span class="tc-who" title="${esc(who)}${st.parallel ? ", at the same time as the step before" : ""}">${esc(who)}${st.parallel ? " ∥" : ""}</span>`
