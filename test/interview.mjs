@@ -135,5 +135,22 @@ check('runBlock: a connected tracker is pointed at recent work — fixed bugs �
   assert.match(b, /last sprint/); assert.match(b, /priorities/);
 });
 
+// ---- several devices at once (OCLAW-71) ----------------------------------------
+check('the device question defaults to one device; a bogus answer falls back to it', () => {
+  assert.equal(normalizeAnswers({}).devices, 'no');
+  assert.equal(normalizeAnswers({ devices: 'lots' }).devices, 'no');
+  assert.equal(normalizeAnswers({ devices: 'companion-app' }).devices, 'companion-app');
+});
+check('answersBlock: several devices brings the follow-ups and the blueprint fields; one device does not', () => {
+  const yes = answersBlock(normalizeAnswers({ devices: 'users-interact' }), '');
+  assert.match(yes, /Several devices/); assert.match(yes, /roles\[\]/); assert.match(yes, /links\[\]/); assert.match(yes, /deviceRole/);
+  assert.doesNotMatch(answersBlock(normalizeAnswers({ devices: 'no' }), ''), /Several devices/);
+});
+check('runBlock: the device question is asked with its options and points at its follow-ups', () => {
+  const b = runBlock();
+  assert.match(b, /more than one device at the same time\?\*\* → options: No, one device is enough \| Yes, a companion app on another device \| Yes, users of this app interact \| Both\./);
+  assert.match(b, /follow-ups \(question 5/);
+});
+
 if (failures) { console.error(`\n${failures} failure(s)`); process.exit(1); }
 console.log('\ninterview: all passed');

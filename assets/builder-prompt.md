@@ -58,14 +58,44 @@ waiting for a human. Ask them roughly in this order (skip any that a branch rule
 4. **If there is more than one build/flavour, which should a tester use?**
    *(default: the debug/dev variant)*
 
-5. **Which target is safe to hammer, and which must I NEVER touch?** Name the dev/staging
+5. **Does testing this app need more than one device at the same time?** For example a
+   companion app on another device (a parent app and a child app, driver and rider, a
+   watch), two or more users of this app who act on each other (chat, a match, a friend
+   request, a group), or an admin who approves something.
+   1) No — one device is enough
+   2) Yes — a companion app on another device
+   3) Yes — two or more users of this app interact
+   4) Both
+   *(default: 1 — but still look in the code for a second app id, a pairing or linking code,
+   or real-time messaging between users, and record what you find in `findings`.)*
+   → `multiDevice.needed` (`no` | `companion-app` | `users-interact` | `both`)
+
+   **If the answer is 2, 3 or 4**, ask these next, one at a time:
+   - **Roles:** name each part a device plays ("Parent", "Child tablet", "Member"), which
+     build it runs (a companion app is its own `app.variants[]` entry with its own
+     `packageName`), on which platform, and how many devices of that role a typical test
+     needs. One test uses at most 5 devices in total. → `roles[]`
+   - **Linking:** how do the devices or accounts get connected — a code shown on one and
+     typed on the other, an invite link, a friend request or match, a QR code, an admin
+     approval — and how is it undone? Write the literal steps, naming the role that does
+     each one. **Our agents cannot point one phone's camera at another phone's screen**, so
+     for a QR code ask for another way in (a code to type, a link to open, a test hook) and
+     put it in `alternative`. → `links[]`
+   - **Accounts:** which test account plays which role (`accounts[].deviceRole`), and which
+     accounts are ALREADY linked to each other (`links[].linkedAccounts`).
+   - **Timing:** what must show up on the OTHER device, and how fast? ("the tablet pauses
+     within a few seconds", "the parent is notified when the daily limit is reached",
+     "the message arrives within 10 seconds"), including anything scheduled for a time of
+     day. → `businessRules[]` with `roles` and `withinSeconds`.
+
+6. **Which target is safe to hammer, and which must I NEVER touch?** Name the dev/staging
    backend a run may write to, and confirm production (and anything with real users, real
    money, real notifications) is off-limits. *(default: assume the dev/debug variant points at
    a safe dev backend; record "never run against production" in `prohibited`.)* Record the
    safe target on its `environments[]` entry (`mayWrite: true`) and the off-limits one in
    `prohibited[]`.
 
-6. **Do you have any TEST SHORTCUTS I can use instead of driving the whole UI?** These let a
+7. **Do you have any TEST SHORTCUTS I can use instead of driving the whole UI?** These let a
    test set up state and check results the fast, reliable way (the "back-door" pattern). I'll
    also look for them in the code — point me at what you know. **Dev/staging only, never
    production.** Tell me about each:
@@ -79,7 +109,7 @@ waiting for a human. Ask them roughly in this order (skip any that a branch rule
    it's for SETUP or VERIFY, and any auth as a **reference** (`env:NAME`), never the secret.
    *(default: none — but still search the code for deep links, seed scripts, test endpoints.)*
 
-7. **Point me at anything that describes the app in depth — and how to reach it.** Beyond the
+8. **Point me at anything that describes the app in depth — and how to reach it.** Beyond the
    code: a spec / PRD / rules doc (Confluence, Notion, a repo doc), **Figma** designs, **Jira
    stories** and their acceptance criteria, or **screenshots** of the correct/expected states.
    I read them with your access (a connector, a token, or files in the repo), and fold the
@@ -87,7 +117,7 @@ waiting for a human. Ask them roughly in this order (skip any that a branch rule
    tester needs, described in words: **no raw documents, no PII from screenshots, no secrets.**
    *(default: just the repo's own docs/screenshots.)*
 
-8. **How should I focus and behave?**
+9. **How should I focus and behave?**
    - **Priorities:** what matters most, or breaks most — where should the tests concentrate?
      *(default: the core happy path.)* → `testGuidance.priorities`
    - **Coverage:** smoke the critical path, or go broad? *(default: smoke.)* →
@@ -165,6 +195,14 @@ no external tools are involved, or you have no such tool, skip this and go strai
 - Which OS permissions are requested on first run, when, and should a tester allow or deny?
 - Anything an agent genuinely cannot get through: captcha, real SMS/OTP, third-party
   consent screens.
+
+**Several devices at once** (only if the app needs them — interview question 5)
+- Which roles are there, which build does each run, and how many devices of each does a
+  test need? (at most 5 in total)
+- How do the devices or accounts get linked, and unlinked? Which test accounts are already
+  linked, and which role does each account play?
+- Which rules span devices, and what is their timing promise? A rule on one device only
+  needs neither `roles` nor `withinSeconds`.
 
 **Getting back to a known state**
 - How do you reset state? List every way separately, with its scope:
@@ -301,8 +339,11 @@ sure each one is captured in `openQuestions[]` (with `options` when the answer i
   },
   "accounts": [
     { "label": "user7", "identifier": "user7@example.com", "credentialsRef": "smartmonkey",
-      "properties": ["has matches", "used by Base Condition"],
-      "environment": "dev", "confidence": "documented" }
+      "properties": ["has matches", "used by Base Condition"], "deviceRole": "member",
+      "environment": "dev", "confidence": "documented" },
+    { "label": "user8", "identifier": "user8@example.com", "credentialsRef": "smartmonkey",
+      "properties": ["matched with user7"], "deviceRole": "member",
+      "environment": "dev", "confidence": "asked" }
   ],
   "stateReset": [
     { "id": "backend_init", "scope": "backend", "kind": "ui-steps",
@@ -324,7 +365,22 @@ sure each one is captured in `openQuestions[]` (with `options` when the answer i
   ],
   "flows": [],
   "businessRules": [
-    { "rule": "A match requires both users to like each other", "confidence": "documented" }
+    { "rule": "A match requires both users to like each other", "confidence": "documented" },
+    { "rule": "A message one user sends appears in the other user's chat", "roles": ["member"],
+      "withinSeconds": 10, "confidence": "asked" }
+  ],
+  // Only when the app needs several devices at once (interview question 5); otherwise
+  // set "multiDevice": { "needed": "no" } and leave roles[] and links[] out.
+  "multiDevice": { "needed": "users-interact", "confidence": "asked" },
+  "roles": [
+    { "id": "member", "name": "Member", "variant": "dev", "platform": "android", "devices": 2,
+      "description": "two test users who have matched and chat", "confidence": "asked" }
+  ],
+  "links": [
+    { "id": "match", "name": "Match two users", "between": ["member", "member"], "kind": "friend-request",
+      "howToLink": ["Member A: like Member B on Discover", "Member B: like Member A back"],
+      "howToUnlink": ["Either member: unmatch from the chat menu"],
+      "linkedAccounts": [["user7", "user8"]], "confidence": "asked" }
   ],
   "shortcuts": [
     { "kind": "deep-link", "name": "Open a chat thread", "does": "jumps straight to a conversation",
@@ -360,12 +416,16 @@ sure each one is captured in `openQuestions[]` (with `options` when the answer i
   // openQuestions[].blocks is one of: "run" (a run cannot start), "coverage" (we lose
   // some cases), "nothing". stateReset[].kind is one of: ui-steps | deep-link | api |
   // adb | tool. Give screens[] and flows[] a short "id" alongside "name".
+  // links[].kind is one of: code | invite-link | friend-request | qr | admin | automatic | other.
 }
 ```
 
 Rules the file must satisfy: every `baseConditions[].reset` names a real `stateReset[].id`
 and every `baseConditions[].account` names a real `accounts[].label` (these drive the setup
-steps, so they must resolve); no secret and no source path appears anywhere; a prose field
+steps, so they must resolve); every `roles[].variant` names a real `app.variants[].id`, every
+`accounts[].deviceRole`, `links[].between` and `businessRules[].roles` entry names a real
+`roles[].id`, every `links[].linkedAccounts` entry names a real `accounts[].label`, and the
+roles' `devices` add up to 5 at most; no secret and no source path appears anywhere; a prose field
 (`danger`, `notes`, `why`, `whatItDoesNotUndo`…) is ONE string — several points go in one
 sentence joined with "; ", not in a list. Don't sweat
 exact vocabulary elsewhere — we normalise ids, map close synonyms, and keep an accurate

@@ -202,6 +202,41 @@ function renderApp(p) {
   return card("Builds", vs.length, rows);
 }
 
+// Tests that need several devices at once: which device plays which part, how the
+// devices get linked, which accounts play each role, and the rules that span them.
+const MULTI_LABEL = { "no": "One device is enough", "companion-app": "A companion app on another device", "users-interact": "Users of this app interact", "both": "A companion app, and users interact" };
+const LINK_LABEL = { "code": "code to type", "invite-link": "invite link", "friend-request": "friend request / match", "qr": "QR code", "admin": "admin approval", "automatic": "automatic", "other": "other" };
+function renderDevices(p) {
+  const md = p.multiDevice, roles = arr(p.roles), links = arr(p.links);
+  if (!md && !roles.length && !links.length) return "";
+  if (md && md.needed === "no" && !roles.length && !links.length) return card("Devices", null, `<p class="desc">${esc(MULTI_LABEL.no)}.</p>`);
+  const total = roles.reduce((n, r) => n + (Number(r.devices) || 1), 0);
+  const name = id => { const r = roles.find(x => x.id === id); return r ? (r.name || r.id) : id; };
+  const variant = id => arr(p.app && p.app.variants).find(v => v.id === id);
+  let h = md ? `<p class="desc"><b>${esc(MULTI_LABEL[md.needed] || md.needed)}.</b>${total ? ` A test uses up to ${total} device${total === 1 ? "" : "s"}.` : ""}${md.notes ? ` ${esc(txt(md.notes))}` : ""}</p>` : "";
+  h += roles.map(r => {
+    const v = r.variant && variant(r.variant);
+    const accts = arr(p.accounts).filter(a => a.deviceRole === r.id).map(a => a.displayName || a.label);
+    return `<div class="row"><div class="head"><span class="name">${esc(r.name || r.id)}</span>${badge("b-mute", `${r.devices || 1} device${(r.devices || 1) === 1 ? "" : "s"}`)}${r.platform ? badge("b-mute", r.platform) : ""}${v ? `<span class="src">${esc(v.packageName || v.id)}</span>` : ""}</div>`
+      + (r.description ? `<p class="desc">${esc(txt(r.description))}</p>` : "")
+      + `<p class="desc"><b>Test accounts:</b> ${accts.length ? accts.map(esc).join(", ") : '<span style="color:var(--warn)">none assigned</span>'}</p></div>`;
+  }).join("");
+  h += links.map(l => {
+    const qrWarn = l.kind === "qr" && !l.alternative;
+    let x = `<div class="row"><div class="head"><span class="name">${esc(l.name || "Linking")}</span>${badge(qrWarn ? "b-warn" : "b-mute", LINK_LABEL[l.kind] || l.kind || "link")}<span class="src">${arr(l.between).map(id => esc(name(id))).join(" + ")}</span></div>`;
+    if (arr(l.howToLink).length) x += `<p class="desc"><b>To link:</b></p><ol class="steps">${arr(l.howToLink).map(s => `<li>${esc(txt(s))}</li>`).join("")}</ol>`;
+    if (arr(l.howToUnlink).length) x += `<p class="desc"><b>To undo:</b></p><ol class="steps">${arr(l.howToUnlink).map(s => `<li>${esc(txt(s))}</li>`).join("")}</ol>`;
+    if (l.alternative) x += `<p class="desc"><b>Without a camera:</b> ${esc(txt(l.alternative))}</p>`;
+    else if (qrWarn) x += `<p class="desc" style="color:var(--warn)">Agents can't scan a QR code shown on another phone. Add another way in: a code to type, a link to open, or a test hook.</p>`;
+    if (arr(l.linkedAccounts).length) x += `<p class="desc"><b>Already linked:</b> ${arr(l.linkedAccounts).map(g => arr(g).map(esc).join(" + ")).join("; ")}</p>`;
+    return x + `</div>`;
+  }).join("");
+  const rules = arr(p.businessRules).filter(r => arr(r.roles).length || r.withinSeconds != null);
+  if (rules.length) h += `<div class="row"><span class="name">Across devices</span>` + rules.map(r =>
+    `<p class="desc">${esc(txt(r.rule))}${r.withinSeconds != null ? ` ${badge("b-ok", `within ${r.withinSeconds}s`)}` : ""}</p>`).join("") + `</div>`;
+  return card("Devices", roles.length ? total : null, h);
+}
+
 function renderAccess(p) {
   const a = p.access || {};
   let h = "";
@@ -360,6 +395,7 @@ function render(p) {
     <div class="meta">${chips}</div>
     ${renderTrust(p)}
     ${renderApp(p)}
+    ${renderDevices(p)}
     ${renderAccess(p)}
     ${renderReset(p)}
     ${(() => { const g = p.testGuidance || {}; const bits = [];

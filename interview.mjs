@@ -22,6 +22,15 @@ export const QUESTIONS = [
     { value: 'other', label: 'Somewhere else' },
   ] },
   { id: 'build', label: 'Which build should a tester use?', type: 'text', hint: 'If there is more than one build or flavour.', placeholder: 'Default: the debug/dev variant', fallback: 'the debug/dev variant', found: 'build flavours / variants' },
+  // Some apps can only be tested with several phones at once (a parent app and a
+  // child app, two users who chat). Anything but "no" opens the follow-ups under
+  // question 5 of the builder prompt (roles, linking, accounts, timing).
+  { id: 'devices', label: 'Does testing need more than one device at the same time?', type: 'choice', default: 'no', options: [
+    { value: 'no', label: 'No, one device is enough' },
+    { value: 'companion-app', label: 'Yes, a companion app on another device', hint: 'Parent and child app, driver and rider' },
+    { value: 'users-interact', label: 'Yes, users of this app interact', hint: 'Chat, a match, a friend request, a group' },
+    { value: 'both', label: 'Both' },
+  ], followUp: answer => answer !== 'no' },
   { id: 'targets', label: 'Which backend is safe to test against, and what must never be touched?', type: 'text', placeholder: 'Default: the dev backend is safe; never production', fallback: 'the dev/debug variant points at a safe dev backend; never run against production', found: 'backends / environments' },
   { id: 'shortcuts', label: 'Any test shortcuts?', type: 'text', long: true, hint: 'Deep links, a dev or test API, a hidden debug menu, a staging database. Dev and staging only.', placeholder: 'Default: none (the build still searches the code for them)', fallback: 'none that I know of — search the code for deep links, seed scripts and test endpoints', found: 'deep links, dev APIs, debug menus, seed scripts', multi: true },
   { id: 'docs', label: 'What describes the app in depth?', type: 'multi', default: ['repo'], options: [
@@ -71,6 +80,9 @@ export function normalizeAnswers(raw = {}) {
   return out;
 }
 
+/** Told to the build when the owner said the app needs several devices at once. */
+const DEVICES_FOLLOW_UP = '**Several devices:** the owner said testing needs more than one device at once. Find the roles, how the devices get linked (and unlinked), which test accounts play which role, and the timing promises across devices in the repo, as question 5 of the interview below describes, and fill `multiDevice`, `roles[]`, `links[]`, `accounts[].deviceRole` and `businessRules[].roles` / `withinSeconds`. Ask the owner with `ask_user` (with options) what the repo can\'t settle; if you have no `ask_user` tool, put it in `openQuestions[]`.';
+
 const DOC_TOOL = { confluence: 'Confluence', notion: 'Notion', figma: 'Figma', jira: 'Jira', linear: 'Linear', github: 'GitHub', azure: 'Azure DevOps', clickup: 'ClickUp', asana: 'Asana' };
 
 /** The external tools the build will draw on — what the connect panel asks about. */
@@ -103,6 +115,7 @@ export function answersBlock(a, connections) {
     'The questions in "First, a short interview" below have already been answered in the SmartMonkey app. **Do not re-ask any of them.** Use these answers and go straight on:',
     '',
     ...lines,
+    ...(QUESTIONS.some(q => q.followUp && q.id in a && q.followUp(a[q.id])) ? ['', DEVICES_FOLLOW_UP] : []),
     '',
     `**Connections:** ${connections || 'No external tools to connect — none needed.'} For a tool I skipped or couldn't connect, don't try to reach it; use what is in the repo and what I've told you here.`,
     '',
@@ -149,7 +162,7 @@ export function runBlock(previous = [], connected = []) {
     '',
     '**The questions:**',
     '',
-    ...QUESTIONS.map(q => `- **${q.label}**${when(q)} ${optionsFor(q)}`),
+    ...QUESTIONS.map(q => `- **${q.label}**${when(q)} ${optionsFor(q)}${q.followUp ? ' If the answer is anything but the first option, go straight on to its follow-ups (question 5 of the interview below: roles, linking, accounts, timing), each with options.' : ''}`),
     ...connectedLines(connected),
     ...(prev.length ? ['', '**Last time the owner answered** — offer the matching answer as the FIRST option (they may have changed their mind, so still ask):', '', ...prev.map(p => `- ${p.question} → ${p.answer}`)] : []),
     '',
